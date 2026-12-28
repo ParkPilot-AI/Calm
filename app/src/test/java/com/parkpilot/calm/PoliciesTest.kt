@@ -66,6 +66,6 @@ class PoliciesTest {
         val gb = 1024 * mb
         assertEquals(4 * gb, cacheBudgetBytes(6 * gb, 2 * gb))
         assertEquals(6 * gb, cacheBudgetBytes(400 * gb, 0))
-        assertEquals(256 * mb, cacheBudgetBytes(0, 0))
+        assertEquals(512 * mb, cacheBudgetBytes(0, 0))
     }
 }

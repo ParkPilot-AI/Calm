@@ -16,6 +16,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.parkpilot.calm.data.Clip
 import com.parkpilot.calm.media.MediaStack
 import com.parkpilot.calm.media.retryDelayMs
 import kotlin.coroutines.resume
@@ -27,23 +28,23 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 
-/** The loop's last picture, laid over the video while the loop restarts underneath, then faded out. */
+/** The last picture of one clip, laid over the start of the next and then faded out. */
 data class SeamFrame(val bitmap: Bitmap, val fading: Boolean)
 
 /**
- * One ExoPlayer, one hardware decoder, looping one file.
+ * The rolling film: a playlist in one ExoPlayer, repeating all night.
  *
- * REPEAT_MODE_ONE makes ExoPlayer buffer the start of the next pass before the current one ends,
- * so the restart itself has no gap. Clips that were not cut as loops would still jump, so for
- * those we hold the final frame and dissolve it into the new pass. That looks like a crossfade
- * without needing a second 4K decoder.
+ * ExoPlayer buffers each clip before the one in front ends, so there is no gap between them. To
+ * avoid hard cuts, the final frame of each clip is held and dissolved into the next. That looks
+ * like a crossfade without needing a second 4K decoder.
  */
 @OptIn(UnstableApi::class)
-class VideoLoop(
+class Compilation(
     context: Context,
     media: MediaStack,
     private val scope: CoroutineScope,
     private val onFirstFrame: () -> Unit,
+    private val onClip: (Clip) -> Unit,
     private val onGaveUp: (String) -> Unit,
 ) {
     private val player = ExoPlayer.Builder(context)
@@ -63,14 +64,16 @@ class VideoLoop(
     val seam: StateFlow<SeamFrame?> = _seam
 
     private var surface: SurfaceView? = null
+    private val clips = mutableListOf<Clip>()
     private var seamJob: Job? = null
+    private var skipJob: Job? = null
     private var recoveryJob: Job? = null
     private var failures = 0
 
     init {
-        player.repeatMode = Player.REPEAT_MODE_ONE
+        player.repeatMode = Player.REPEAT_MODE_ALL
         player.videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
-        // Sound comes from AudioLoop. Skipping the clip's own track saves a decoder.
+        // Sound comes from the audio layers. Skipping the clip's own track saves a decoder.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
@@ -84,11 +87,17 @@ class VideoLoop(
                 reason: Int,
             ) {
                 if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
-                    Log.i(TAG, "Loop restarted")
-                    // A complete pass proves playback is healthy again.
+                    // A clip played to its end proves playback is healthy again.
                     failures = 0
-                    _seam.value = _seam.value?.copy(fading = true)
                 }
+                _seam.value = _seam.value?.copy(fading = true)
+            }
+
+            override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                val clip = clips.getOrNull(player.currentMediaItemIndex) ?: return
+                Log.i(TAG, "Now showing: ${clip.title}")
+                player.setPlaybackSpeed(clip.speed)
+                onClip(clip)
             }
 
             override fun onPlayerError(error: PlaybackException) = recover(error)
@@ -105,29 +114,34 @@ class VideoLoop(
         player.clearVideoSurfaceView(view)
     }
 
-    fun play(url: String, seamless: Boolean) {
-        stop()
-        player.setMediaItem(MediaItem.fromUri(url))
+    /** Adds a clip to the end of the film. The first one starts it. */
+    fun add(clip: Clip) {
+        clips += clip
+        player.addMediaItem(MediaItem.fromUri(clip.videoUrl))
+        if (clips.size > 1) return
         player.prepare()
         player.play()
-        if (!seamless) seamJob = scope.launch { watchSeam() }
+        seamJob = scope.launch { watchSeam() }
+    }
+
+    /** Dissolves to the clip [offset] places away. */
+    fun skip(offset: Int) {
+        if (clips.size < 2 || skipJob?.isActive == true) return
+        skipJob = scope.launch {
+            _seam.value = copyFrame()?.let { SeamFrame(it, fading = false) }
+            player.seekTo((player.currentMediaItemIndex + offset).mod(clips.size), 0)
+        }
     }
 
     fun setPaused(paused: Boolean) {
         player.playWhenReady = !paused
     }
 
-    fun stop() {
-        seamJob?.cancel()
-        recoveryJob?.cancel()
-        failures = 0
-        _seam.value = null
-        player.stop()
-        player.clearMediaItems()
-    }
-
     fun release() {
-        stop()
+        seamJob?.cancel()
+        skipJob?.cancel()
+        recoveryJob?.cancel()
+        _seam.value = null
         player.release()
     }
 
@@ -139,12 +153,15 @@ class VideoLoop(
         var captured = false
         while (true) {
             val duration = player.duration
+            // Positions count media time, which runs slower than the clock in slow motion.
+            val speed = player.playbackParameters.speed
+            val captureAt = (CAPTURE_AT_MS * speed).toLong()
             val left = if (duration == C.TIME_UNSET) Long.MAX_VALUE else duration - player.currentPosition
             when {
                 !player.isPlaying || duration < MIN_DISSOLVE_DURATION_MS -> delay(500)
-                left > CAPTURE_AT_MS -> {
+                left > captureAt -> {
                     captured = false
-                    delay((left - CAPTURE_AT_MS).coerceIn(20, 1_000))
+                    delay(((left - captureAt) / speed).toLong().coerceIn(20, 1_000))
                 }
                 !captured -> {
                     captured = true
@@ -186,7 +203,7 @@ class VideoLoop(
     }
 
     private companion object {
-        const val TAG = "VideoLoop"
+        const val TAG = "Compilation"
         const val MAX_FAILURES = 6
         const val CAPTURE_AT_MS = 250L
         const val MIN_DISSOLVE_DURATION_MS = 4_000L

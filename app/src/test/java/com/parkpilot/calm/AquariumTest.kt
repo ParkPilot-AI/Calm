@@ -1,7 +1,7 @@
 package com.parkpilot.calm
 
-import com.parkpilot.calm.data.SceneCatalog
-import com.parkpilot.calm.playback.NightViewModel
+import com.parkpilot.calm.data.Aquarium
+import com.parkpilot.calm.playback.AquariumViewModel
 import com.parkpilot.calm.playback.neighbour
 import com.parkpilot.calm.playback.next
 import com.parkpilot.calm.ui.timerLabel
@@ -11,23 +11,25 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class CatalogAndControlsTest {
-    private val bundled = File("src/main/assets/scenes.json").readText()
+class AquariumTest {
+    private val bundled = File("src/main/assets/aquarium.json").readText()
 
-    @Test fun `bundled catalogue is valid and credits every source`() {
-        val scenes = SceneCatalog.parse(bundled)
-        assertEquals(6, scenes.size)
-        assertTrue(scenes.all { it.credit.isNotBlank() && it.videoDurationMs > 4_000 })
+    @Test fun `bundled aquarium is valid and credits every source`() {
+        val aquarium = Aquarium.parse(bundled)
+        assertEquals(8, aquarium.clips.size)
+        assertTrue(aquarium.clips.all { it.credit.isNotBlank() && it.durationMs > 4_000 })
+        assertTrue(aquarium.water.isNotEmpty() && aquarium.whales.isNotEmpty())
+        assertTrue((aquarium.water + aquarium.whales).all { it.credit.isNotBlank() && it.gain > 0 })
     }
 
     @Test fun `plain http is rejected`() {
         assertThrows(IllegalArgumentException::class.java) {
-            SceneCatalog.parse(bundled.replaceFirst("\"video\": \"https://", "\"video\": \"http://"))
+            Aquarium.parse(bundled.replaceFirst("\"video\": \"https://", "\"video\": \"http://"))
         }
     }
 
     @Test fun `buttons wrap round and the d-pad stops at the ends`() {
-        val levels = NightViewModel.BRIGHTNESS_LEVELS
+        val levels = AquariumViewModel.BRIGHTNESS_LEVELS
         assertEquals(levels.first(), levels.next(levels.last()))
         assertEquals(levels.last(), levels.neighbour(levels.last(), 1))
         assertEquals(levels.first(), levels.neighbour(levels.first(), -1))

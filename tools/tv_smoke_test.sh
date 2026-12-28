@@ -1,70 +1,79 @@
 #!/usr/bin/env bash
 # Drives the app with remote-control keys on a TV emulator or a real Shield (adb connect first).
-# Proves the central promise: once a scene is saved, it plays and loops with no network.
+# Proves the central promise: once the clips are saved, film and sound play on with no network.
 set -euo pipefail
 apk=$1
 app=com.parkpilot.calm
+clips=8
 mkdir -p shots
 
 key() { echo "key $1"; adb shell input keyevent "$1"; sleep "${2:-1}"; }
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
-wait_for() { # text, seconds
+count() { adb logcat -d -s Aquarium:I Compilation:I AudioLayer:I | grep -c "$1" || true; }
+wait_for() { # text, seconds, [times]
   for _ in $(seq "$2"); do
-    if adb logcat -d -s Night:I VideoLoop:I | grep -q "$1"; then echo "ok: $1"; return; fi
+    if [ "$(count "$1")" -ge "${3:-1}" ]; then echo "ok: $1"; return; fi
     sleep 1
   done
   echo "::error::Timed out waiting for: $1"
   shot timeout
-  adb logcat -d | grep -E "Night|VideoLoop|AudioLoop|LoopDownloader|ExoPlayer|AndroidRuntime" | tail -60
+  adb logcat -d | grep -E "Aquarium|Compilation|AudioLayer|LoopDownloader|ExoPlayer|FATAL" | tail -60
   exit 1
 }
-launch() { adb shell am start -W -n "$app/.MainActivity" > /dev/null; sleep 4; }
+launch() { adb shell am start -W -n "$app/.MainActivity" > /dev/null; }
 finish() {
   adb shell cmd connectivity airplane-mode disable || true
   adb shell svc wifi enable || true
 }
 trap finish EXIT
 
-adb install -r "$apk"
+adb uninstall "$app" > /dev/null 2>&1 || true
+adb install "$apk"
 adb logcat -c
 launch
-shot 1-home
-key DPAD_RIGHT 2
-shot 2-home-campfire
-key DPAD_CENTER 3
-shot 3-preparing
-wait_for "campfire is on disk" 180
-wait_for "campfire picture is showing" 60
-wait_for "Loop restarted" 90
-sleep 9
-shot 4-playing
+sleep 2
+shot 01-filling
+wait_for "water: playing" 90
+wait_for "whales: playing" 90
+wait_for "Now showing" 120
+sleep 4
+shot 02-playing
+wait_for "$clips of $clips clips are on disk" 400
+adb logcat -d -s Compilation:I | grep "Now showing" | cut -d' ' -f1-2,8-
+wait_for "Now showing" 60 2
+
+adb logcat -c
+for i in 1 2 3 4 5 6 7; do
+  key DPAD_RIGHT 4
+  shot "03-view-$i"
+done
+wait_for "Now showing" 10 7
+
+adb logcat -c
 key DPAD_CENTER 1
-shot 5-controls
+shot 04-controls
 key DPAD_RIGHT
 key DPAD_CENTER
 wait_for "Sleep timer set to" 5
-shot 6-timer
 if [ -n "${WAIT_FOR_TIMER:-}" ]; then # needs a build whose first timer option is 1 minute
   wait_for "Sleep timer finished" 100
   sleep 2
-  shot 6b-asleep
+  shot 05-asleep
   adb logcat -c
   key DPAD_CENTER
-  wait_for "campfire picture is showing" 30
-  shot 6c-awake-again
+  wait_for "Now showing" 30
+  wait_for "water: playing" 30
   key DPAD_CENTER
   key DPAD_RIGHT
 fi
-key DPAD_RIGHT 0
-key DPAD_RIGHT 0
-key DPAD_RIGHT 0
+for _ in 1 2 3 4; do key DPAD_RIGHT 0; done
 key DPAD_CENTER
 wait_for "Screen off, sound on" 5
 sleep 1
-shot 7-screen-off
+shot 06-screen-off
 adb logcat -c
 key DPAD_CENTER
-wait_for "campfire picture is showing" 30
+wait_for "Now showing" 30
 
 echo "Now with no network, from a cold start"
 adb shell am force-stop "$app"
@@ -79,12 +88,13 @@ done
 echo "ok: device is offline"
 adb logcat -c
 launch
-key DPAD_CENTER 1
-wait_for "campfire is on disk" 20
-wait_for "campfire picture is showing" 60
-wait_for "Loop restarted" 90
+wait_for "$clips of $clips clips are on disk" 20
+wait_for "water: playing" 20
+wait_for "whales: playing" 20
+wait_for "Now showing" 120 3
+wait_for "water: playing" 60 2
 sleep 3
-shot 8-offline
+shot 07-offline
 
 if adb logcat -d | grep -A15 "FATAL EXCEPTION" | grep -q "$app"; then
   echo "::error::The app crashed"

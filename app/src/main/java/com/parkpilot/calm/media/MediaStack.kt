@@ -49,6 +49,9 @@ class MediaStack(context: Context) {
         )
         .setFlags(CacheDataSource.FLAG_BLOCK_ON_CACHE)
 
+    /** Frees the space of anything the app no longer shows. */
+    fun keepOnly(urls: Set<String>) = (cache.keys - urls).forEach(cache::removeResource)
+
     fun knownLength(url: String): Long = ContentMetadata.getContentLength(cache.getContentMetadata(url))
 
     fun isFullyCached(url: String): Boolean {
@@ -60,7 +63,7 @@ class MediaStack(context: Context) {
 
 private const val FRAGMENT_BYTES = 2L * 1024 * 1024
 private const val MAX_CACHE_BYTES = 6L * 1024 * 1024 * 1024
-private const val MIN_CACHE_BYTES = 256L * 1024 * 1024
+private const val MIN_CACHE_BYTES = 512L * 1024 * 1024
 
 /** Up to 6 GB, but never more than half of what is free: a stock Shield Pro has only 16 GB. */
 internal fun cacheBudgetBytes(freeBytes: Long, alreadyUsedBytes: Long): Long =

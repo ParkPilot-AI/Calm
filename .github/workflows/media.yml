@@ -4,7 +4,7 @@ name: Media links
 on:
   push:
     paths:
-      - app/src/main/assets/scenes.json
+      - app/src/main/assets/aquarium.json
       - tools/check_media.py
   workflow_dispatch:
 

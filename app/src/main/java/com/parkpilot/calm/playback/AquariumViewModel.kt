@@ -10,12 +10,14 @@ import android.view.SurfaceView
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.parkpilot.calm.CalmApp
-import com.parkpilot.calm.data.Scene
+import com.parkpilot.calm.data.Clip
+import com.parkpilot.calm.data.Track
 import com.parkpilot.calm.media.DownloadState
 import com.parkpilot.calm.media.canStartEarly
 import com.parkpilot.calm.media.nightDim
 import com.parkpilot.calm.media.sleepFade
 import com.parkpilot.calm.media.stillFade
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -27,21 +29,24 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface Phase {
-    /** Sound may already be playing; the picture is still downloading. */
+    /** Sound may already be playing; the first clip is still downloading. */
     data class Preparing(val percent: Int, val offline: Boolean) : Phase
     data object Playing : Phase
     data class Failed(val reason: String) : Phase
 }
 
-data class NightState(
-    val scene: Scene? = null,
+data class AquariumState(
     val phase: Phase = Phase.Preparing(0, offline = false),
-    val savedToDisk: Boolean = false,
+    val clip: Clip? = null,
+    val clipsReady: Int = 0,
+    val clipCount: Int = 0,
     val paused: Boolean = false,
     val brightness: Float = 0.5f,
-    val volume: Float = 0.75f,
+    val whales: Float = 0.5f,
+    val water: Float = 0.75f,
     val timerMinutes: Int = 0,
     val timerLeftMs: Long? = null,
     /** Black picture with the sound still going. */
@@ -55,107 +60,117 @@ data class NightState(
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class NightViewModel(app: Application) : AndroidViewModel(app) {
+class AquariumViewModel(app: Application) : AndroidViewModel(app) {
 
     private val calm = app as CalmApp
     private val settings = calm.settings
-    val scenes: List<Scene> = calm.scenes
+    private val aquarium = calm.aquarium
 
     private val _state = MutableStateFlow(
-        NightState(
+        AquariumState(
+            clipCount = aquarium.clips.size,
             brightness = settings.brightness,
-            volume = settings.volume,
+            whales = settings.whales,
+            water = settings.water,
             timerMinutes = settings.timerMinutes,
         ),
     )
-    val state: StateFlow<NightState> = _state.asStateFlow()
+    val state: StateFlow<AquariumState> = _state.asStateFlow()
 
-    private val video = MutableStateFlow<VideoLoop?>(null)
-    val seam = video.flatMapLatest { it?.seam ?: flowOf(null) }
+    private val film = MutableStateFlow<Compilation?>(null)
+    val seam = film.flatMapLatest { it?.seam ?: flowOf(null) }
 
-    private var audio: AudioLoop? = null
+    private var whales: AudioLayer? = null
+    private var water: AudioLayer? = null
     private var surface: SurfaceView? = null
-    private var session: Job? = null
+    private var pictureJob: Job? = null
+    private var soundJob: Job? = null
     private var clock: Job? = null
     private var timerEndsAt = 0L
     private var lastInputAt = SystemClock.elapsedRealtime()
     private var pausedByFocus = false
 
-    val initialSceneIndex: Int
-        get() = scenes.indexOfFirst { it.id == settings.lastSceneId }.coerceAtLeast(0)
+    // region Lifecycle
 
-    // region Scenes
+    fun onStart() {
+        if (clock == null) begin()
+    }
 
-    fun open(scene: Scene) {
-        settings.lastSceneId = scene.id
-        val keepTimer = _state.value.scene != null
-        _state.update {
-            it.copy(
-                scene = scene, phase = Phase.Preparing(0, offline = false), savedToDisk = false,
-                paused = false, screenOff = false, asleep = false, ease = 1f,
-            )
-        }
-        lastInputAt = SystemClock.elapsedRealtime()
-        if (!keepTimer) startTimer(_state.value.timerMinutes)
-        startSession(scene)
+    /** Home button, input switch or the Shield going to sleep: let go of every decoder at once. */
+    fun onStop() = releaseEverything()
+
+    override fun onCleared() = releaseEverything()
+
+    fun retry() {
+        releaseEverything()
+        begin()
+    }
+
+    private fun begin() {
+        touched()
+        _state.update { it.copy(paused = false, screenOff = false, asleep = false, ease = 1f) }
+        startTimer(_state.value.timerMinutes)
+        requestFocus()
+        startSound()
+        startPicture()
         startClock()
     }
 
-    fun step(offset: Int) {
-        val current = scenes.indexOf(_state.value.scene).takeIf { it >= 0 } ?: return
-        open(scenes[(current + offset).mod(scenes.size)])
+    private fun releaseEverything() {
+        clock?.cancel()
+        clock = null
+        releasePicture()
+        soundJob?.cancel()
+        whales?.release()
+        whales = null
+        water?.release()
+        water = null
+        abandonFocus()
     }
 
-    fun retry() {
-        _state.value.scene?.let(::open)
-    }
+    // endregion
 
-    fun close() {
-        releasePlayers()
-        _state.update { it.copy(scene = null, timerLeftMs = null, screenOff = false, asleep = false, paused = false) }
-    }
+    // region Picture
 
-    private fun startSession(scene: Scene) {
-        session?.cancel()
-        requestFocus()
-        val audioLoop = audio ?: AudioLoop(getApplication(), calm.media, viewModelScope).also { audio = it }
-        audioLoop.stop()
-        audioLoop.setPaused(false)
-        applyLevel()
-        video.value?.stop()
-
-        session = viewModelScope.launch {
-            launch {
-                // Sound files are small, so wait for the whole file, then play it from disk.
-                val result = calm.downloader.download(scene.audioUrl)
-                    .first { it is DownloadState.Complete || it is DownloadState.Failed }
-                if (result is DownloadState.Complete) audioLoop.play(scene.audioUrl)
-                else Log.w(TAG, "No sound for ${scene.id}: $result")
+    private fun startPicture() {
+        releasePicture()
+        _state.update { it.copy(phase = Phase.Preparing(0, offline = false), clip = null, clipsReady = 0, clipCount = aquarium.clips.size) }
+        pictureJob = viewModelScope.launch {
+            // Clips already on disk play at once, in a new order each time; the rest join as they arrive.
+            val (saved, missing) = withContext(Dispatchers.IO) {
+                calm.media.keepOnly(aquarium.urls)
+                aquarium.clips.partition { calm.media.isFullyCached(it.videoUrl) }
             }
+            for (clip in saved.shuffled() + missing) fetch(clip)
 
-            var started = false
-            calm.downloader.download(scene.videoUrl).collect { progress ->
-                when (progress) {
-                    is DownloadState.Progress -> {
-                        val early = canStartEarly(
-                            progress.bytes, progress.total, progress.bytesPerSecond, scene.videoDurationMs,
-                        )
-                        if (!started && early) {
-                            started = true
-                            startVideo(scene)
-                        }
-                        setPreparing((progress.bytes * 100 / progress.total).toInt(), offline = false)
+            val ready = _state.value.clipsReady
+            if (ready == 0) _state.update { it.copy(phase = Phase.Failed("No clip could be downloaded")) }
+            else Log.i(TAG, "$ready of ${aquarium.clips.size} clips are on disk; no network needed from here")
+        }
+    }
+
+    private suspend fun fetch(clip: Clip) {
+        var added = false
+        calm.downloader.download(clip.videoUrl).collect { progress ->
+            when (progress) {
+                is DownloadState.Progress -> {
+                    // Only the first clip may start before it is complete. Later ones can wait.
+                    if (!added && film.value == null &&
+                        canStartEarly(progress.bytes, progress.total, progress.bytesPerSecond, clip.durationMs)
+                    ) {
+                        added = true
+                        add(clip)
                     }
-                    DownloadState.Retrying -> setPreparing(percent = null, offline = true)
-                    DownloadState.Complete -> {
-                        Log.i(TAG, "${scene.id} is on disk; looping needs no network from here")
-                        _state.update { it.copy(savedToDisk = true) }
-                        if (!started) {
-                            started = true
-                            startVideo(scene)
-                        }
-                    }
-                    is DownloadState.Failed -> _state.update { it.copy(phase = Phase.Failed(progress.reason)) }
+                    setPreparing((progress.bytes * 100 / progress.total).toInt(), offline = false)
+                }
+                DownloadState.Retrying -> setPreparing(percent = null, offline = true)
+                DownloadState.Complete -> {
+                    if (!added) add(clip)
+                    _state.update { it.copy(clipsReady = it.clipsReady + 1) }
+                }
+                is DownloadState.Failed -> {
+                    Log.w(TAG, "Skipping ${clip.title}: ${progress.reason}")
+                    _state.update { it.copy(clipCount = it.clipCount - 1) }
                 }
             }
         }
@@ -166,64 +181,71 @@ class NightViewModel(app: Application) : AndroidViewModel(app) {
         s.copy(phase = Phase.Preparing(percent ?: phase.percent, offline))
     }
 
-    private fun startVideo(scene: Scene) {
-        if (_state.value.dark) return
-        val loop = video.value ?: VideoLoop(
+    private fun add(clip: Clip) {
+        val compilation = film.value ?: Compilation(
             context = getApplication(),
             media = calm.media,
             scope = viewModelScope,
-            onFirstFrame = {
-                Log.i(TAG, "${_state.value.scene?.id} picture is showing")
-                _state.update { it.copy(phase = Phase.Playing) }
-            },
+            onFirstFrame = { _state.update { it.copy(phase = Phase.Playing) } },
+            onClip = { shown -> _state.update { it.copy(clip = shown) } },
             onGaveUp = { reason -> _state.update { it.copy(phase = Phase.Failed(reason)) } },
-        ).also { loop ->
-            surface?.let(loop::attach)
-            video.value = loop
+        ).also {
+            surface?.let(it::attach)
+            film.value = it
         }
-        loop.play(scene.videoUrl, scene.seamless)
-        loop.setPaused(_state.value.paused)
+        compilation.add(clip)
+        compilation.setPaused(_state.value.paused)
     }
 
-    // endregion
-
-    // region Surface and lifecycle
+    private fun releasePicture() {
+        pictureJob?.cancel()
+        film.value?.release()
+        film.value = null
+    }
 
     fun attachSurface(view: SurfaceView) {
         surface = view
-        video.value?.attach(view)
+        film.value?.attach(view)
     }
 
     fun detachSurface(view: SurfaceView) {
-        video.value?.detach(view)
+        film.value?.detach(view)
         if (surface === view) surface = null
     }
 
-    fun seamFinished() = video.value?.seamFinished()
+    fun seamFinished() = film.value?.seamFinished()
 
-    /** Home button, input switch or the Shield going to sleep: let go of every decoder at once. */
-    fun onStop() = releasePlayers()
+    fun skip(offset: Int) = film.value?.skip(offset)
 
-    fun onStart() {
-        val s = _state.value
-        val scene = s.scene ?: return
-        if (session == null && !s.asleep) {
-            open(scene)
+    // endregion
+
+    // region Sound
+
+    private fun startSound() {
+        val whaleLayer = AudioLayer("whales", getApplication(), calm.media, viewModelScope, restMs = WHALE_REST_MS)
+        val waterLayer = AudioLayer("water", getApplication(), calm.media, viewModelScope)
+        whales = whaleLayer
+        water = waterLayer
+        applyLevels()
+        soundJob = viewModelScope.launch {
+            launch { fill(waterLayer, aquarium.water) }
+            launch { fill(whaleLayer, aquarium.whales) }
         }
     }
 
-    private fun releasePlayers() {
-        session?.cancel()
-        session = null
-        clock?.cancel()
-        video.value?.release()
-        video.value = null
-        audio?.release()
-        audio = null
-        abandonFocus()
+    private suspend fun fill(layer: AudioLayer, tracks: List<Track>) {
+        for (track in tracks) {
+            // These files are small, so wait for the whole file, then play it from disk.
+            val result = calm.downloader.download(track.url)
+                .first { it is DownloadState.Complete || it is DownloadState.Failed }
+            if (result is DownloadState.Complete) layer.add(track) else Log.w(TAG, "No sound from ${track.url}: $result")
+        }
     }
 
-    override fun onCleared() = releasePlayers()
+    private fun applyLevels(fade: Float = _state.value.timerLeftMs?.let { sleepFade(it) } ?: 1f) {
+        whales?.level = _state.value.whales * fade
+        water?.level = _state.value.water * fade
+    }
 
     // endregion
 
@@ -244,8 +266,9 @@ class NightViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun applyPaused(paused: Boolean) {
         _state.update { it.copy(paused = paused) }
-        video.value?.setPaused(paused)
-        audio?.setPaused(paused)
+        film.value?.setPaused(paused)
+        whales?.setPaused(paused)
+        water?.setPaused(paused)
     }
 
     fun nudgeBrightness(offset: Int) = setBrightness(BRIGHTNESS_LEVELS.neighbour(_state.value.brightness, offset))
@@ -257,11 +280,18 @@ class NightViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(brightness = value) }
     }
 
-    fun cycleVolume() {
-        val value = VOLUME_LEVELS.next(_state.value.volume)
-        settings.volume = value
-        _state.update { it.copy(volume = value) }
-        applyLevel()
+    fun cycleWhales() {
+        val value = VOLUME_LEVELS.next(_state.value.whales)
+        settings.whales = value
+        _state.update { it.copy(whales = value) }
+        applyLevels()
+    }
+
+    fun cycleWater() {
+        val value = VOLUME_LEVELS.next(_state.value.water)
+        settings.water = value
+        _state.update { it.copy(water = value) }
+        applyLevels()
     }
 
     fun cycleTimer() {
@@ -280,22 +310,17 @@ class NightViewModel(app: Application) : AndroidViewModel(app) {
     fun screenOff() {
         Log.i(TAG, "Screen off, sound on")
         _state.update { it.copy(screenOff = true) }
-        video.value?.release()
-        video.value = null
+        releasePicture()
     }
 
-    /** Leaves the black screen. After the sleep timer it starts the scene again, with a fresh timer. */
+    /** Leaves the black screen. After the sleep timer it begins again, with a fresh timer. */
     fun wake() {
-        val s = _state.value
-        val scene = s.scene ?: return
         touched()
-        if (s.asleep) {
-            startTimer(s.timerMinutes)
-            open(scene)
-        } else if (s.screenOff) {
-            _state.update { it.copy(screenOff = false, phase = Phase.Preparing(100, offline = false)) }
-            // Not finished downloading: begin again, picking up whatever is already on disk.
-            if (s.savedToDisk) startVideo(scene) else startSession(scene)
+        if (_state.value.asleep) {
+            begin()
+        } else if (_state.value.screenOff) {
+            _state.update { it.copy(screenOff = false) }
+            startPicture()
         }
     }
 
@@ -316,30 +341,14 @@ class NightViewModel(app: Application) : AndroidViewModel(app) {
                     val dim = if (it.paused || it.phase !is Phase.Playing) stillFade(idle) else nightDim(idle)
                     it.copy(timerLeftMs = left, ease = fade * dim)
                 }
-                applyLevel(fade)
-                if (left == 0L) {
-                    fallAsleep()
-                    return@launch
-                }
+                applyLevels(fade)
+                if (left == 0L) break
                 delay(if (fade < 1f) 100 else 1_000)
             }
+            Log.i(TAG, "Sleep timer finished")
+            _state.update { it.copy(asleep = true, screenOff = false, timerLeftMs = null) }
+            releaseEverything()
         }
-    }
-
-    private fun fallAsleep() {
-        Log.i(TAG, "Sleep timer finished")
-        session?.cancel()
-        session = null
-        video.value?.release()
-        video.value = null
-        audio?.release()
-        audio = null
-        abandonFocus()
-        _state.update { it.copy(asleep = true, screenOff = false, timerLeftMs = null) }
-    }
-
-    private fun applyLevel(fade: Float = _state.value.timerLeftMs?.let { sleepFade(it) } ?: 1f) {
-        audio?.level = _state.value.volume * fade
     }
 
     // endregion
@@ -380,7 +389,8 @@ class NightViewModel(app: Application) : AndroidViewModel(app) {
     // endregion
 
     companion object {
-        private const val TAG = "Night"
+        private const val TAG = "Aquarium"
+        private const val WHALE_REST_MS = 25_000L
         val BRIGHTNESS_LEVELS = listOf(0.1f, 0.2f, 0.35f, 0.5f, 0.75f, 1f)
         val VOLUME_LEVELS = listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
         val TIMER_MINUTES = listOf(0, 15, 30, 45, 60, 90, 120, 240, 480)

@@ -58,10 +58,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
-import com.parkpilot.calm.data.Scene
 import com.parkpilot.calm.media.pixelDrift
-import com.parkpilot.calm.playback.NightState
-import com.parkpilot.calm.playback.NightViewModel
+import com.parkpilot.calm.playback.AquariumState
+import com.parkpilot.calm.playback.AquariumViewModel
 import com.parkpilot.calm.playback.Phase
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -73,8 +72,8 @@ private const val DRIFT_MARGIN = 0.012f
 private enum class Overlay { NONE, HINT, CONTROLS }
 
 @Composable
-fun PlayerScreen(night: NightViewModel, state: NightState) {
-    val scene = state.scene ?: return
+fun AquariumScreen(aquarium: AquariumViewModel, onExit: () -> Unit) {
+    val state by aquarium.state.collectAsStateWithLifecycle()
     var overlay by remember { mutableStateOf(Overlay.HINT) }
     var interactions by remember { mutableIntStateOf(0) }
     val rootFocus = remember { FocusRequester() }
@@ -87,10 +86,7 @@ fun PlayerScreen(night: NightViewModel, state: NightState) {
         onDispose { view.keepScreenOn = false }
     }
 
-    LaunchedEffect(scene.id) {
-        if (overlay == Overlay.NONE) overlay = Overlay.HINT
-    }
-    LaunchedEffect(overlay, interactions, scene.id) {
+    LaunchedEffect(overlay, interactions) {
         if (overlay != Overlay.CONTROLS) rootFocus.requestFocus()
         if (overlay != Overlay.NONE) {
             delay(CONTROLS_VISIBLE_MS)
@@ -100,9 +96,9 @@ fun PlayerScreen(night: NightViewModel, state: NightState) {
 
     BackHandler {
         when {
-            state.dark -> night.wake()
+            state.dark -> aquarium.wake()
             overlay == Overlay.CONTROLS -> overlay = Overlay.NONE
-            else -> night.close()
+            else -> onExit()
         }
     }
 
@@ -110,12 +106,12 @@ fun PlayerScreen(night: NightViewModel, state: NightState) {
         if (event.key in SYSTEM_KEYS) return false
         val released = event.type == KeyEventType.KeyUp
         val firstPress = event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0
-        night.touched()
+        aquarium.touched()
 
         if (state.dark) {
             // Acting on release means the same press cannot also click a button that just appeared.
             if (released) {
-                night.wake()
+                aquarium.wake()
                 overlay = Overlay.HINT
             }
             return true
@@ -123,26 +119,26 @@ fun PlayerScreen(night: NightViewModel, state: NightState) {
         interactions++
 
         when (event.key) {
-            Key.MediaPlayPause -> { if (firstPress) night.togglePause(); return true }
-            Key.MediaPlay -> { if (firstPress) night.setPaused(false); return true }
-            Key.MediaPause, Key.MediaStop -> { if (firstPress) night.setPaused(true); return true }
-            Key.MediaNext, Key.MediaFastForward -> { if (firstPress) night.step(1); return true }
-            Key.MediaPrevious, Key.MediaRewind -> { if (firstPress) night.step(-1); return true }
+            Key.MediaPlayPause -> { if (firstPress) aquarium.togglePause(); return true }
+            Key.MediaPlay -> { if (firstPress) aquarium.setPaused(false); return true }
+            Key.MediaPause, Key.MediaStop -> { if (firstPress) aquarium.setPaused(true); return true }
+            Key.MediaNext, Key.MediaFastForward -> { if (firstPress) aquarium.skip(1); return true }
+            Key.MediaPrevious, Key.MediaRewind -> { if (firstPress) aquarium.skip(-1); return true }
         }
         if (overlay == Overlay.CONTROLS) return false
 
         when (event.key) {
             Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA, Key.Menu -> if (released) {
-                if (state.phase is Phase.Failed) night.retry() else overlay = Overlay.CONTROLS
+                if (state.phase is Phase.Failed) aquarium.retry() else overlay = Overlay.CONTROLS
             }
-            Key.DirectionLeft -> if (firstPress) night.step(-1)
-            Key.DirectionRight -> if (firstPress) night.step(1)
+            Key.DirectionLeft -> if (firstPress) aquarium.skip(-1)
+            Key.DirectionRight -> if (firstPress) aquarium.skip(1)
             Key.DirectionUp -> if (event.type == KeyEventType.KeyDown) {
-                night.nudgeBrightness(1)
+                aquarium.nudgeBrightness(1)
                 overlay = Overlay.HINT
             }
             Key.DirectionDown -> if (event.type == KeyEventType.KeyDown) {
-                night.nudgeBrightness(-1)
+                aquarium.nudgeBrightness(-1)
                 overlay = Overlay.HINT
             }
             else -> return false
@@ -157,23 +153,23 @@ fun PlayerScreen(night: NightViewModel, state: NightState) {
             .focusRequester(rootFocus)
             .focusable(),
     ) {
-        Picture(night, state, scene)
-        Veil(state, scene)
+        Picture(aquarium, state)
+        Veil(state)
 
         AnimatedVisibility(
             overlay == Overlay.HINT && !state.dark,
             enter = fadeIn(tween(600)),
             exit = fadeOut(tween(1_200)),
-        ) { Hint(scene, state) }
+        ) { Hint(state) }
 
         AnimatedVisibility(
             overlay == Overlay.CONTROLS && !state.dark,
             enter = fadeIn(tween(250)),
             exit = fadeOut(tween(800)),
         ) {
-            Controls(night, state, scene, onScreenOff = {
+            Controls(aquarium, state, onScreenOff = {
                 overlay = Overlay.NONE
-                night.screenOff()
+                aquarium.screenOff()
             })
         }
     }
@@ -182,9 +178,9 @@ fun PlayerScreen(night: NightViewModel, state: NightState) {
 /** Volume and power belong to the TV; they must neither wake the screen nor be swallowed. */
 private val SYSTEM_KEYS = setOf(Key.VolumeUp, Key.VolumeDown, Key.VolumeMute, Key.Power, Key.Sleep, Key.Back)
 
-/** The video, its loop dissolve and the painted placeholder, drifting together inside a hidden margin. */
+/** The video, the dissolve between clips and the painted placeholder, drifting together inside a hidden margin. */
 @Composable
-private fun Picture(night: NightViewModel, state: NightState, scene: Scene) {
+private fun Picture(aquarium: AquariumViewModel, state: AquariumState) {
     var drift by remember { mutableStateOf(0f to 0f) }
     LaunchedEffect(Unit) {
         val startedAt = SystemClock.elapsedRealtime()
@@ -208,18 +204,18 @@ private fun Picture(night: NightViewModel, state: NightState, scene: Scene) {
             // SurfaceView, not TextureView: the Shield draws its UI at 1080p, and only a
             // SurfaceView reaches the display at the video's native 2160p.
             AndroidView(
-                factory = { context -> SurfaceView(context).also(night::attachSurface) },
-                onRelease = night::detachSurface,
+                factory = { context -> SurfaceView(context).also(aquarium::attachSurface) },
+                onRelease = aquarium::detachSurface,
                 modifier = Modifier.fillMaxSize(),
             )
 
-            val seam by night.seam.collectAsStateWithLifecycle(null)
+            val seam by aquarium.seam.collectAsStateWithLifecycle(null)
             seam?.let { frame ->
                 val fade = remember(frame.bitmap) { Animatable(1f) }
                 LaunchedEffect(frame) {
                     if (frame.fading) {
                         fade.animateTo(0f, tween(1_800, easing = LinearEasing))
-                        night.seamFinished()
+                        aquarium.seamFinished()
                     }
                 }
                 Image(
@@ -235,7 +231,7 @@ private fun Picture(night: NightViewModel, state: NightState, scene: Scene) {
             )
             if (placeholder > 0f) {
                 Box(Modifier.fillMaxSize().alpha(placeholder).background(Night.Black)) {
-                    SceneArtwork(scene.art, Modifier.fillMaxSize())
+                    AquariumArtwork(Modifier.fillMaxSize())
                 }
             }
         }
@@ -243,8 +239,8 @@ private fun Picture(night: NightViewModel, state: NightState, scene: Scene) {
             Text(
                 text = when (val phase = state.phase) {
                     is Phase.Preparing ->
-                        if (phase.offline) "Waiting for the network" else "Saving for tonight  ${phase.percent}%"
-                    is Phase.Failed -> "This scene can't be played. Press OK to try again."
+                        if (phase.offline) "Waiting for the network" else "Filling the tank  ${phase.percent}%"
+                    is Phase.Failed -> "The film can't be played. Press OK to try again."
                     Phase.Playing -> ""
                 },
                 style = Night.Body.copy(color = Night.Text),
@@ -256,19 +252,19 @@ private fun Picture(night: NightViewModel, state: NightState, scene: Scene) {
 
 /** Black over the picture. This is the brightness control, and on OLED it saves real light output. */
 @Composable
-private fun Veil(state: NightState, scene: Scene) {
-    val light = if (state.dark) 0f else state.brightness * scene.brightness * state.ease
+private fun Veil(state: AquariumState) {
+    val light = if (state.dark) 0f else state.brightness * (state.clip?.brightness ?: 1f) * state.ease
     val shown by animateFloatAsState(light, tween(700), label = "brightness")
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - shown }.background(Night.Black))
 }
 
 @Composable
-private fun Hint(scene: Scene, state: NightState) {
+private fun Hint(state: AquariumState) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 48.dp, vertical = 32.dp)) {
-            Text(scene.title, style = Night.Title)
+            Text(state.clip?.title ?: "Aquarium", style = Night.Title)
             Text(
-                "Brightness ${state.brightness.percent()}   \u2022   OK for controls   \u2022   Left and right change scene",
+                "Brightness ${state.brightness.percent()}   \u2022   OK for controls   \u2022   Left and right change the view",
                 style = Night.Body,
             )
         }
@@ -276,7 +272,7 @@ private fun Hint(scene: Scene, state: NightState) {
 }
 
 @Composable
-private fun Controls(night: NightViewModel, state: NightState, scene: Scene, onScreenOff: () -> Unit) {
+private fun Controls(aquarium: AquariumViewModel, state: AquariumState, onScreenOff: () -> Unit) {
     val firstButton = remember { FocusRequester() }
     LaunchedEffect(Unit) { firstButton.requestFocus() }
 
@@ -288,19 +284,19 @@ private fun Controls(night: NightViewModel, state: NightState, scene: Scene, onS
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
                 .padding(start = 48.dp, end = 48.dp, top = 72.dp, bottom = 28.dp),
         ) {
-            Text(scene.title, style = Night.Title)
+            Text(state.clip?.title ?: "Aquarium", style = Night.Title)
             Text(statusLine(state), style = Night.Body)
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Pill(if (state.paused) "Play" else "Pause", Modifier.focusRequester(firstButton), night::togglePause)
-                Pill("Timer: ${timerLabel(state.timerMinutes)}", onClick = night::cycleTimer)
-                Pill("Brightness: ${state.brightness.percent()}", onClick = night::cycleBrightness)
-                Pill("Sound: ${state.volume.percent()}", onClick = night::cycleVolume)
+                Pill(if (state.paused) "Play" else "Pause", Modifier.focusRequester(firstButton), aquarium::togglePause)
+                Pill("Timer: ${timerLabel(state.timerMinutes)}", onClick = aquarium::cycleTimer)
+                Pill("Brightness: ${state.brightness.percent()}", onClick = aquarium::cycleBrightness)
+                Pill("Whales: ${state.whales.percent()}", onClick = aquarium::cycleWhales)
+                Pill("Water: ${state.water.percent()}", onClick = aquarium::cycleWater)
                 Pill("Screen off", onClick = onScreenOff)
-                Pill("Scenes", onClick = night::close)
             }
             Spacer(Modifier.height(14.dp))
-            Text(scene.credit, style = Night.Small, maxLines = 1)
+            Text("Video: ${state.clip?.credit ?: ""}   \u2022   All credits are in the README", style = Night.Small, maxLines = 1)
         }
     }
 }
@@ -321,8 +317,8 @@ private fun Pill(label: String, modifier: Modifier = Modifier, onClick: () -> Un
     }
 }
 
-private fun statusLine(state: NightState): String {
-    val source = if (state.savedToDisk) "Playing from disk" else "Downloading"
+private fun statusLine(state: AquariumState): String {
+    val source = if (state.clipsReady == state.clipCount) "Playing from disk" else "${state.clipsReady} of ${state.clipCount} clips saved"
     val left = state.timerLeftMs ?: return "$source   \u2022   Plays all night"
     return "$source   \u2022   Fades out in ${(left + 59_999) / 60_000} min"
 }

@@ -11,15 +11,15 @@ class Settings(context: Context) {
         get() = prefs.getFloat("brightness", 0.5f)
         set(value) = prefs.edit { putFloat("brightness", value) }
 
-    var volume: Float
-        get() = prefs.getFloat("volume", 0.75f)
-        set(value) = prefs.edit { putFloat("volume", value) }
+    var whales: Float
+        get() = prefs.getFloat("whales", 0.5f)
+        set(value) = prefs.edit { putFloat("whales", value) }
+
+    var water: Float
+        get() = prefs.getFloat("water", 0.75f)
+        set(value) = prefs.edit { putFloat("water", value) }
 
     var timerMinutes: Int
         get() = prefs.getInt("timerMinutes", 0)
         set(value) = prefs.edit { putInt("timerMinutes", value) }
-
-    var lastSceneId: String?
-        get() = prefs.getString("lastScene", null)
-        set(value) = prefs.edit { putString("lastScene", value) }
 }

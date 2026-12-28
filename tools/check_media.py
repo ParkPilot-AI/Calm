@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""Checks that every link in scenes.json is reachable, seekable and in a format the Shield can decode."""
+"""Checks that every link in aquarium.json is reachable, seekable and in a format the Shield can decode.
+
+Also prints the loudness of each recording, which is what the "gain" values are based on.
+"""
 import json
+import re
 import subprocess
 import sys
 import time
@@ -10,7 +14,7 @@ from pathlib import Path
 AGENT = "Calm-link-check/1.0 (https://github.com/ParkPilot-AI/Calm)"
 PAUSE_SECONDS = 20  # each check makes several requests; be a polite guest
 SHIELD_VIDEO = {"hevc", "h264", "vp9", "vp8"}
-catalogue = Path(__file__).parent.parent / "app/src/main/assets/scenes.json"
+catalogue = json.loads((Path(__file__).parent.parent / "app/src/main/assets/aquarium.json").read_text())
 
 
 def inspect(url):
@@ -20,27 +24,43 @@ def inspect(url):
         assert response.status == 206 and size > 0, "server does not support range requests"
     probe = subprocess.run(
         ["ffprobe", "-v", "error", "-user_agent", AGENT, "-of", "json", "-show_entries",
-         "format=duration,bit_rate:stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate", url],
+         "format=duration:stream=codec_type,codec_name,width,height,pix_fmt,color_transfer,avg_frame_rate", url],
         capture_output=True, text=True, timeout=120, check=True)
-    return size, json.loads(probe.stdout)
+    info = json.loads(probe.stdout)
+    return size, float(info["format"].get("duration", 0)), info["streams"]
+
+
+def check_clip(clip):
+    size, duration, streams = inspect(clip["video"])
+    video = next(s for s in streams if s["codec_type"] == "video")
+    print(f"{clip['title']:<26}{video['codec_name']:<6}{video['width']}x{video['height']} {video['pix_fmt']} {video.get('color_transfer', 'untagged')} "
+          f"{video['avg_frame_rate']} fps {duration:6.1f} s {size / 1e6:6.1f} MB {size * 8 / duration / 1e6:5.1f} Mbps")
+    assert video["codec_name"] in SHIELD_VIDEO, "no hardware decoder on the Shield"
+    assert video["codec_name"] == "hevc" or video["pix_fmt"] == "yuv420p", "10-bit is safe only as HEVC on the Shield"
+    assert video["width"] >= 3840, "not UHD"
+    assert abs(duration * 1000 - clip["durationMs"]) < 500, "durationMs is wrong"
+
+
+def check_track(track):
+    size, duration, streams = inspect(track["audio"])
+    audio = next(s for s in streams if s["codec_type"] == "audio")
+    meter = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-user_agent", AGENT, "-i", track["audio"], "-af", "ebur128=peak=true", "-f", "null", "-"],
+        capture_output=True, text=True, timeout=180, check=True).stderr.rsplit("Summary:", 1)[1]
+    loudness = re.search(r"I:\s+(\S+) LUFS", meter)[1]
+    peak = re.search(r"Peak:\s+(\S+) dBFS", meter)[1]
+    print(f"{track['audio'].rsplit('.', 2)[-2][-24:]:<26}{audio['codec_name']:<8}{duration:6.1f} s {size / 1e6:6.1f} MB "
+          f"{loudness} LUFS, peak {peak} dB, gain {track['gain']}")
 
 
 failed = False
-for scene in json.loads(catalogue.read_text())["scenes"]:
-    for kind in ("video", "audio"):
-        try:
-            size, info = inspect(scene[kind])
-            stream = next(s for s in info["streams"] if s["codec_type"] == kind)
-            duration = float(info["format"].get("duration", 0))
-            line = f"{scene['id']:<13}{kind}  {stream['codec_name']:<9}{size / 1e6:7.1f} MB  {duration:6.1f} s"
-            if kind == "video":
-                line += f"  {stream['width']}x{stream['height']} {stream['pix_fmt']} {stream['avg_frame_rate']} fps"
-                line += f"  {size * 8 / duration / 1e6:.1f} Mbps"
-                assert stream["codec_name"] in SHIELD_VIDEO, f"{line}: no hardware decoder"
-                assert abs(duration * 1000 - scene["videoDurationMs"]) < 500, f"{line}: videoDurationMs is wrong"
-            print(line)
-        except Exception as error:
-            failed = True
-            print(f"::error::{scene['id']} {kind}: {error}")
-        time.sleep(PAUSE_SECONDS)
+jobs = [(check_clip, c, c["title"]) for c in catalogue["clips"]]
+jobs += [(check_track, t, t["audio"]) for t in catalogue["water"] + catalogue["whales"]]
+for check, item, name in jobs:
+    try:
+        check(item)
+    except Exception as error:
+        failed = True
+        print(f"::error::{name}: {error}")
+    time.sleep(PAUSE_SECONDS)
 sys.exit(failed)
