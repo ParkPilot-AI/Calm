@@ -20,8 +20,8 @@ wait_for() { # text, seconds
 }
 launch() { adb shell am start -W -n "$app/.MainActivity" > /dev/null; sleep 4; }
 finish() {
+  adb shell cmd connectivity airplane-mode disable || true
   adb shell svc wifi enable || true
-  adb shell svc data enable || true
 }
 trap finish EXIT
 
@@ -47,9 +47,15 @@ key BACK 1
 
 echo "Now with no network, from a cold start"
 adb shell am force-stop "$app"
+adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
-adb shell svc data disable
-sleep 3
+for _ in $(seq 20); do
+  offline=$(adb shell dumpsys connectivity | grep -c "Active default network: none" || true)
+  [ "$offline" = 1 ] && break
+  sleep 1
+done
+[ "$offline" = 1 ] || { echo "::error::Could not take the device offline"; exit 1; }
+echo "ok: device is offline"
 adb logcat -c
 launch
 key DPAD_CENTER 1
