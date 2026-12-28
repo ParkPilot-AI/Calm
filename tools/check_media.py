@@ -8,6 +8,7 @@ import urllib.request
 from pathlib import Path
 
 AGENT = "Calm-link-check/1.0 (https://github.com/ParkPilot-AI/Calm)"
+PAUSE_SECONDS = 20  # each check makes several requests; be a polite guest
 SHIELD_VIDEO = {"hevc", "h264", "vp9", "vp8"}
 catalogue = Path(__file__).parent.parent / "app/src/main/assets/scenes.json"
 
@@ -41,5 +42,5 @@ for scene in json.loads(catalogue.read_text())["scenes"]:
         except Exception as error:
             failed = True
             print(f"::error::{scene['id']} {kind}: {error}")
-        time.sleep(1)
+        time.sleep(PAUSE_SECONDS)
 sys.exit(failed)
