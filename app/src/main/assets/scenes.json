@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "scenes": [
+    {
+      "id": "aquarium",
+      "title": "Aquarium",
+      "subtitle": "Sea nettles drifting in deep blue",
+      "art": "AQUARIUM",
+      "video": "https://upload.wikimedia.org/wikipedia/commons/transcoded/1/12/Jellyfish_at_Monterey_Bay_Aquarium_6_2024-01-11.webm/Jellyfish_at_Monterey_Bay_Aquarium_6_2024-01-11.webm.2160p.vp9.webm",
+      "videoDurationMs": 14417,
+      "seamless": false,
+      "audio": "https://upload.wikimedia.org/wikipedia/commons/2/24/Underwater_sound_of_a_river.mp3",
+      "brightness": 0.8,
+      "credit": "Video: Fastily, CC BY-SA 4.0. Audio: Thomas Bresson, CC BY 4.0. Via Wikimedia Commons."
+    },
+    {
+      "id": "campfire",
+      "title": "Campfire",
+      "subtitle": "Dusk by the tents",
+      "art": "CAMPFIRE",
+      "video": "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/fc/Fire_%D8%A2%D8%AA%D8%B4_07.ogv/Fire_%D8%A2%D8%AA%D8%B4_07.ogv.1080p.vp9.webm",
+      "videoDurationMs": 20920,
+      "seamless": false,
+      "audio": "https://upload.wikimedia.org/wikipedia/commons/b/b1/Campfire_sound_ambience.ogg",
+      "brightness": 1.0,
+      "credit": "Video: Mostafameraji, CC0. Audio: Glaneur de sons, CC BY 3.0. Via Wikimedia Commons."
+    },
+    {
+      "id": "thunderstorm",
+      "title": "Thunderstorm",
+      "subtitle": "Slow lightning over a sleeping town",
+      "art": "THUNDERSTORM",
+      "video": "https://upload.wikimedia.org/wikipedia/commons/2/25/Orage_4K_SlowMotion_17072015_%C3%A0_TROYES.webm",
+      "videoDurationMs": 8199,
+      "seamless": false,
+      "audio": "https://upload.wikimedia.org/wikipedia/commons/c/ce/Summer_thunderstorm_in_the_woods.ogg",
+      "brightness": 0.45,
+      "credit": "Video: EpeeForte, CC BY 3.0. Audio: Serg Childed, CC BY-SA 4.0. Via Wikimedia Commons."
+    },
+    {
+      "id": "forest-rain",
+      "title": "Forest Rain",
+      "subtitle": "A swollen creek among the redwoods",
+      "art": "FOREST_RAIN",
+      "video": "https://upload.wikimedia.org/wikipedia/commons/transcoded/5/5a/Fife_Creek_-_January_2023_-_Sarah_Stierch.webm/Fife_Creek_-_January_2023_-_Sarah_Stierch.webm.2160p.vp9.webm",
+      "videoDurationMs": 13283,
+      "seamless": false,
+      "audio": "https://upload.wikimedia.org/wikipedia/commons/d/dc/Bourne_woods_rain_2020-05-10_0800.mp3",
+      "brightness": 0.6,
+      "credit": "Video: Missvain, CC BY 4.0. Audio: Robert EA Harvey, CC BY-SA 4.0. Via Wikimedia Commons."
+    },
+    {
+      "id": "fireplace",
+      "title": "Fireplace",
+      "subtitle": "Low flames and glowing embers",
+      "art": "FIREPLACE",
+      "video": "https://upload.wikimedia.org/wikipedia/commons/transcoded/0/04/Fireplace_1_2021-02-14.webm/Fireplace_1_2021-02-14.webm.2160p.vp9.webm",
+      "videoDurationMs": 15584,
+      "seamless": false,
+      "audio": "https://upload.wikimedia.org/wikipedia/commons/3/32/Fire_Crackle.wav",
+      "brightness": 1.0,
+      "credit": "Video: Fastily, CC BY-SA 4.0. Audio: Dma62, CC0. Via Wikimedia Commons."
+    },
+    {
+      "id": "ocean",
+      "title": "Ocean Dusk",
+      "subtitle": "Last light on the Pacific",
+      "art": "OCEAN",
+      "video": "https://upload.wikimedia.org/wikipedia/commons/transcoded/6/65/2022-08-06%2C_Pacific_Ocean_sunset_%28Ocean_Shores%2C_Washington%29%2C_03.webm/2022-08-06%2C_Pacific_Ocean_sunset_%28Ocean_Shores%2C_Washington%29%2C_03.webm.2160p.vp9.webm",
+      "videoDurationMs": 32601,
+      "seamless": false,
+      "audio": "https://upload.wikimedia.org/wikipedia/commons/8/84/Sea_waves.wav",
+      "brightness": 0.6,
+      "credit": "Video: Steven Pavlov (senapa), CC BY 3.0. Audio: Ganesh Mohan T, CC BY-SA 4.0. Via Wikimedia Commons."
+    }
+  ]
+}
