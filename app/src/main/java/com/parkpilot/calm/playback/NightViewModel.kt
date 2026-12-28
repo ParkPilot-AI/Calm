@@ -267,6 +267,7 @@ class NightViewModel(app: Application) : AndroidViewModel(app) {
     fun cycleTimer() {
         val minutes = TIMER_MINUTES.next(_state.value.timerMinutes)
         settings.timerMinutes = minutes
+        Log.i(TAG, "Sleep timer set to $minutes min")
         startTimer(minutes)
     }
 
@@ -277,6 +278,7 @@ class NightViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun screenOff() {
+        Log.i(TAG, "Screen off, sound on")
         _state.update { it.copy(screenOff = true) }
         video.value?.release()
         video.value = null

@@ -42,7 +42,7 @@ separate: two audio players take turns with a six-second equal-power crossfade.
 
 **Overnight.** Playback errors are retried with back-off. Leaving the app releases every decoder.
 
-**OLED.** Backgrounds are true black, controls vanish after 7 seconds, the picture drifts slowly within a hidden
+**OLED.** Backgrounds are true black, controls vanish after 10 seconds, the picture drifts slowly within a hidden
 1.2% margin, and brightness eases to 60% of your setting after 10 untouched minutes. A paused or waiting screen fades to black
 after 5 minutes. When the sleep timer ends the app holds a black screen, so the system screensaver cannot
 light up the room. This lowers the burn-in risk; nothing can remove it, so prefer a low brightness or

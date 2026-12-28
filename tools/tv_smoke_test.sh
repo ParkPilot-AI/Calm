@@ -6,7 +6,7 @@ apk=$1
 app=com.parkpilot.calm
 mkdir -p shots
 
-key() { adb shell input keyevent "$1"; sleep "${2:-1}"; }
+key() { echo "key $1"; adb shell input keyevent "$1"; sleep "${2:-1}"; }
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
 wait_for() { # text, seconds
   for _ in $(seq "$2"); do
@@ -38,12 +38,33 @@ wait_for "campfire picture is showing" 60
 wait_for "Loop restarted" 90
 sleep 9
 shot 4-playing
-key DPAD_CENTER 2
-shot 5-controls
-key DPAD_RIGHT 1
 key DPAD_CENTER 1
+shot 5-controls
+key DPAD_RIGHT
+key DPAD_CENTER
+wait_for "Sleep timer set to" 5
 shot 6-timer
-key BACK 1
+if [ -n "${WAIT_FOR_TIMER:-}" ]; then # needs a build whose first timer option is 1 minute
+  wait_for "Sleep timer finished" 100
+  sleep 2
+  shot 6b-asleep
+  adb logcat -c
+  key DPAD_CENTER
+  wait_for "campfire picture is showing" 30
+  shot 6c-awake-again
+  key DPAD_CENTER
+  key DPAD_RIGHT
+fi
+key DPAD_RIGHT 0
+key DPAD_RIGHT 0
+key DPAD_RIGHT 0
+key DPAD_CENTER
+wait_for "Screen off, sound on" 5
+sleep 1
+shot 7-screen-off
+adb logcat -c
+key DPAD_CENTER
+wait_for "campfire picture is showing" 30
 
 echo "Now with no network, from a cold start"
 adb shell am force-stop "$app"
@@ -63,7 +84,7 @@ wait_for "campfire is on disk" 20
 wait_for "campfire picture is showing" 60
 wait_for "Loop restarted" 90
 sleep 3
-shot 7-offline
+shot 8-offline
 
 if adb logcat -d | grep -A15 "FATAL EXCEPTION" | grep -q "$app"; then
   echo "::error::The app crashed"

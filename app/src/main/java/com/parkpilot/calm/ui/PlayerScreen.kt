@@ -66,7 +66,7 @@ import com.parkpilot.calm.playback.Phase
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-private const val CONTROLS_VISIBLE_MS = 7_000L
+private const val CONTROLS_VISIBLE_MS = 10_000L
 private const val DRIFT_MARGIN = 0.012f
 
 /** What is written over the picture right now. */
@@ -153,7 +153,7 @@ fun PlayerScreen(night: NightViewModel, state: NightState) {
     Box(
         Modifier
             .fillMaxSize()
-            .onPreviewKeyEvent(::onKey)
+            .onPreviewKeyEvent { onKey(it) }
             .focusRequester(rootFocus)
             .focusable(),
     ) {
