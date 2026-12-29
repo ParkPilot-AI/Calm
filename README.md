@@ -22,7 +22,7 @@ Copy music onto the Shield and it plays instead of the whales and water, on a lo
 Open the app once first, so that the folder exists. Then:
 
 ```sh
-adb push "my music.mp3" /sdcard/Android/data/com.parkpilot.calm/files/music/
+adb push "my music.mp3" /sdcard/Android/media/com.parkpilot.calm/
 ```
 
 Close and reopen the app. Several files play in name order; delete them to get the whales back. Updating the app keeps

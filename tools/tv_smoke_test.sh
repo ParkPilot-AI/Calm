@@ -105,7 +105,7 @@ with wave.open("tone.wav", "wb") as w:
     w.setparams((1, 2, 16000, 0, "NONE", ""))
     w.writeframes(b"".join(struct.pack("<h", int(3000 * math.sin(i * 0.1))) for i in range(16000 * 30)))
 P
-adb push tone.wav "/sdcard/Android/data/$app/files/music/tone.wav"
+adb push tone.wav "/sdcard/Android/media/$app/tone.wav"
 rm tone.wav
 adb logcat -c
 launch

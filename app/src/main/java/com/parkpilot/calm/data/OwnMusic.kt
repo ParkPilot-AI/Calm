@@ -7,14 +7,16 @@ import java.io.File
 /**
  * Music the owner has copied onto this device, which replaces the built-in soundscape.
  *
- * It lives in the app's own folder (Android/data/com.parkpilot.calm/files/music), so it needs no
- * storage permission, and it is never part of the app itself or uploaded anywhere.
+ * It lives in the app's shared media folder, Android/media/com.parkpilot.calm. The app needs no
+ * permission to read it, and unlike Android/data, adb and file managers may still write to it on
+ * Android 11. Music is never part of the app itself or uploaded anywhere.
  */
 object OwnMusic {
     private val AUDIO = setOf("mp3", "m4a", "aac", "flac", "ogg", "opus", "wav")
 
-    /** The app's music folder, created on first launch so there is somewhere to copy files to. */
-    private fun folder(context: Context): File? = context.getExternalFilesDir("music")
+    /** Created by the system on first launch, so there is somewhere to copy files to. */
+    @Suppress("DEPRECATION") // The replacement, MediaStore, would need a permission.
+    private fun folder(context: Context): File? = context.externalMediaDirs.firstOrNull()
 
     fun tracks(context: Context): List<Track> = playable(folder(context)?.listFiles().orEmpty().toList())
         .map { Track(url = Uri.fromFile(it).toString(), gain = GAIN, credit = "") }
