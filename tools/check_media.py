@@ -30,15 +30,16 @@ def inspect(url):
     return size, float(info["format"].get("duration", 0)), info["streams"]
 
 
-def check_clip(clip):
-    size, duration, streams = inspect(clip["video"])
+def check_film(film):
+    size, duration, streams = inspect(film["video"])
     video = next(s for s in streams if s["codec_type"] == "video")
-    print(f"{clip['title']:<26}{video['codec_name']:<6}{video['width']}x{video['height']} {video['pix_fmt']} {video.get('color_transfer', 'untagged')} "
+    print(f"{'Film':<26}{video['codec_name']:<6}{video['width']}x{video['height']} {video['pix_fmt']} "
           f"{video['avg_frame_rate']} fps {duration:6.1f} s {size / 1e6:6.1f} MB {size * 8 / duration / 1e6:5.1f} Mbps")
     assert video["codec_name"] in SHIELD_VIDEO, "no hardware decoder on the Shield"
     assert video["codec_name"] == "hevc" or video["pix_fmt"] == "yuv420p", "10-bit is safe only as HEVC on the Shield"
     assert video["width"] >= 3840, "not UHD"
-    assert abs(duration * 1000 - clip["durationMs"]) < 500, "durationMs is wrong"
+    assert video["avg_frame_rate"] == f"{film['fps']}/1", "fps is wrong"
+    assert abs(duration * 1000 - film["durationMs"]) < 100, "durationMs is wrong"
 
 
 def check_track(track):
@@ -54,7 +55,7 @@ def check_track(track):
 
 
 failed = False
-jobs = [(check_clip, c, c["title"]) for c in catalogue["clips"]]
+jobs = [(check_film, catalogue["film"], "film")]
 jobs += [(check_track, t, t["audio"]) for t in catalogue["water"] + catalogue["whales"]]
 for check, item, name in jobs:
     try:

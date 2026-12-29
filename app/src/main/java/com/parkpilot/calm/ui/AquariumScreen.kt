@@ -154,7 +154,7 @@ fun AquariumScreen(aquarium: AquariumViewModel, onExit: () -> Unit) {
             .focusable(),
     ) {
         Picture(aquarium, state)
-        Veil(state)
+        Veil(aquarium, state)
 
         AnimatedVisibility(
             overlay == Overlay.HINT && !state.dark,
@@ -178,7 +178,7 @@ fun AquariumScreen(aquarium: AquariumViewModel, onExit: () -> Unit) {
 /** Volume and power belong to the TV; they must neither wake the screen nor be swallowed. */
 private val SYSTEM_KEYS = setOf(Key.VolumeUp, Key.VolumeDown, Key.VolumeMute, Key.Power, Key.Sleep, Key.Back)
 
-/** The video, the dissolve between clips and the painted placeholder, drifting together inside a hidden margin. */
+/** The video, the dissolve between views and the painted placeholder, drifting together inside a hidden margin. */
 @Composable
 private fun Picture(aquarium: AquariumViewModel, state: AquariumState) {
     var drift by remember { mutableStateOf(0f to 0f) }
@@ -252,8 +252,8 @@ private fun Picture(aquarium: AquariumViewModel, state: AquariumState) {
 
 /** Black over the picture. This is the brightness control, and on OLED it saves real light output. */
 @Composable
-private fun Veil(state: AquariumState) {
-    val light = if (state.dark) 0f else state.brightness * (state.clip?.brightness ?: 1f) * state.ease
+private fun Veil(aquarium: AquariumViewModel, state: AquariumState) {
+    val light = if (state.dark) 0f else state.brightness * (aquarium.film.brightness) * state.ease
     val shown by animateFloatAsState(light, tween(700), label = "brightness")
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - shown }.background(Night.Black))
 }
@@ -262,7 +262,7 @@ private fun Veil(state: AquariumState) {
 private fun Hint(state: AquariumState) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 48.dp, vertical = 32.dp)) {
-            Text(state.clip?.title ?: "Aquarium", style = Night.Title)
+            Text(state.chapter?.title ?: "Aquarium", style = Night.Title)
             Text(
                 "Brightness ${state.brightness.percent()}   \u2022   OK for controls   \u2022   Left and right change the view",
                 style = Night.Body,
@@ -284,7 +284,7 @@ private fun Controls(aquarium: AquariumViewModel, state: AquariumState, onScreen
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
                 .padding(start = 48.dp, end = 48.dp, top = 72.dp, bottom = 28.dp),
         ) {
-            Text(state.clip?.title ?: "Aquarium", style = Night.Title)
+            Text(state.chapter?.title ?: "Aquarium", style = Night.Title)
             Text(statusLine(state), style = Night.Body)
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -296,7 +296,7 @@ private fun Controls(aquarium: AquariumViewModel, state: AquariumState, onScreen
                 Pill("Screen off", onClick = onScreenOff)
             }
             Spacer(Modifier.height(14.dp))
-            Text("Video: ${state.clip?.credit ?: ""}   \u2022   All credits are in the README", style = Night.Small, maxLines = 1)
+            Text(aquarium.film.credit, style = Night.Small, maxLines = 1)
         }
     }
 }
@@ -318,7 +318,7 @@ private fun Pill(label: String, modifier: Modifier = Modifier, onClick: () -> Un
 }
 
 private fun statusLine(state: AquariumState): String {
-    val source = if (state.clipsReady == state.clipCount) "Playing from disk" else "${state.clipsReady} of ${state.clipCount} clips saved"
+    val source = if (state.savedPercent == 100) "Playing from disk" else "Saving the film, ${state.savedPercent}%"
     val left = state.timerLeftMs ?: return "$source   \u2022   Plays all night"
     return "$source   \u2022   Fades out in ${(left + 59_999) / 60_000} min"
 }

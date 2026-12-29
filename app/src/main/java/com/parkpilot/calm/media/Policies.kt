@@ -1,8 +1,10 @@
 package com.parkpilot.calm.media
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** 4xx means the link is wrong, except for a timeout (408) and rate limiting (429). */
@@ -52,3 +54,9 @@ fun pixelDrift(elapsedMs: Long): Pair<Float, Float> {
 
 /** A paused or waiting screen is a static image, so after 5 idle minutes it fades to pure black. */
 fun stillFade(idleMs: Long): Float = 1f - ((idleMs - 5 * 60_000L).toFloat() / 30_000L).coerceIn(0f, 1f)
+
+/** Whether every film frame can stay on screen for the same whole number of refreshes. */
+fun showsEvenly(fps: Int, refreshRate: Float): Boolean {
+    val refreshesPerFrame = refreshRate / fps
+    return refreshesPerFrame > 0.9f && abs(refreshesPerFrame - refreshesPerFrame.roundToInt()) < 0.01f
+}

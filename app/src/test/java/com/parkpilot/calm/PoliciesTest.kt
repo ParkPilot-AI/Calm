@@ -7,6 +7,7 @@ import com.parkpilot.calm.media.isPermanentHttpFailure
 import com.parkpilot.calm.media.nightDim
 import com.parkpilot.calm.media.pixelDrift
 import com.parkpilot.calm.media.retryDelayMs
+import com.parkpilot.calm.media.showsEvenly
 import com.parkpilot.calm.media.sleepFade
 import com.parkpilot.calm.media.stillFade
 import org.junit.Assert.assertEquals
@@ -62,10 +63,16 @@ class PoliciesTest {
         listOf(408, 429, 500, 503).forEach { assertFalse(isPermanentHttpFailure(it)) }
     }
 
+    @Test fun `25 fps suits 50 Hz and not 60`() {
+        assertTrue(showsEvenly(25, 50f))
+        assertTrue(showsEvenly(30, 59.94f))
+        listOf(23.976f, 24f, 30f, 59.94f, 60f).forEach { assertFalse("$it", showsEvenly(25, it)) }
+    }
+
     @Test fun `cache leaves half of the free space alone`() {
         val gb = 1024 * mb
         assertEquals(4 * gb, cacheBudgetBytes(6 * gb, 2 * gb))
         assertEquals(6 * gb, cacheBudgetBytes(400 * gb, 0))
-        assertEquals(512 * mb, cacheBudgetBytes(0, 0))
+        assertEquals(1536 * mb, cacheBudgetBytes(0, 0))
     }
 }

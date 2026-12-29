@@ -3,16 +3,21 @@ package com.parkpilot.calm.data
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Clip(
-    val title: String,
+/** A view within the film, and where it starts. */
+data class Chapter(val title: String, val startMs: Long)
+
+/** One long video whose last frame flows into its first. */
+data class Film(
     val videoUrl: String,
     val durationMs: Long,
-    /** Ceiling (0..1), so a bright clip does not light the room more than its neighbours. */
+    val fps: Int,
+    /** Ceiling (0..1), for footage that is too bright for a dark bedroom. */
     val brightness: Float,
-    /** Below 1 plays in slow motion. Half speed stays smooth for 60 fps footage. */
-    val speed: Float,
     val credit: String,
-)
+    val chapters: List<Chapter>,
+) {
+    fun chapterAt(positionMs: Long): Int = chapters.indexOfLast { it.startMs <= positionMs }.coerceAtLeast(0)
+}
 
 data class Track(
     val url: String,
@@ -22,30 +27,30 @@ data class Track(
 )
 
 /** Everything in aquarium.json: the film, and the two layers of sound over it. */
-data class Aquarium(val clips: List<Clip>, val water: List<Track>, val whales: List<Track>) {
+data class Aquarium(val film: Film, val water: List<Track>, val whales: List<Track>) {
 
-    val urls: Set<String> get() = (clips.map { it.videoUrl } + (water + whales).map { it.url }).toSet()
+    val urls: Set<String> get() = (water + whales).map { it.url }.toSet() + film.videoUrl
 
     companion object {
         fun parse(json: String): Aquarium {
             val root = JSONObject(json)
-            val aquarium = Aquarium(
-                clips = root.getJSONArray("clips").map { o ->
-                    Clip(
-                        title = o.getString("title"),
-                        videoUrl = o.getString("video").requireHttps(),
-                        durationMs = o.getLong("durationMs"),
-                        brightness = o.optDouble("brightness", 1.0).toFloat().coerceIn(0.1f, 1f),
-                        speed = o.optDouble("speed", 1.0).toFloat().coerceIn(0.25f, 1f),
-                        credit = o.getString("credit"),
-                    )
-                },
+            val film = root.getJSONObject("film")
+            return Aquarium(
+                film = Film(
+                    videoUrl = film.getString("video").requireHttps(),
+                    durationMs = film.getLong("durationMs"),
+                    fps = film.getInt("fps"),
+                    brightness = film.optDouble("brightness", 1.0).toFloat().coerceIn(0.1f, 1f),
+                    credit = film.getString("credit"),
+                    chapters = film.getJSONArray("chapters").map { Chapter(it.getString("title"), it.getLong("startMs")) },
+                ),
                 water = root.getJSONArray("water").map(::track),
                 whales = root.getJSONArray("whales").map(::track),
-            )
-            require(aquarium.clips.isNotEmpty()) { "aquarium.json contains no clips" }
-            require(aquarium.clips.distinctBy { it.videoUrl }.size == aquarium.clips.size) { "A clip is listed twice" }
-            return aquarium
+            ).also {
+                val starts = it.film.chapters.map(Chapter::startMs)
+                require(starts.firstOrNull() == 0L && starts == starts.sorted()) { "Chapters must start at 0 and be in order" }
+                require(starts.last() < it.film.durationMs) { "A chapter starts after the film ends" }
+            }
         }
 
         private fun track(o: JSONObject) = Track(

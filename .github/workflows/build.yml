@@ -26,9 +26,10 @@ jobs:
           name: calm-apks
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
-      - name: Small-clip build for the emulator
+      - name: 540p build for the emulator
         run: |
-          python3 tools/small_catalogue.py
+          # The emulator has no 4K decoder. This is the same film, frame for frame, at 540p.
+          sed -i 's/aquarium-4k.mp4/aquarium-540p.mp4/' app/src/main/assets/aquarium.json
           ./gradlew assembleRelease
       - uses: actions/upload-artifact@v4
         with:

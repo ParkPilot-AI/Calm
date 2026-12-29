@@ -1,70 +1,65 @@
 {
-  "clips": [
-    {
-      "title": "Yellow boxfish, Red Sea",
-      "video": "https://upload.wikimedia.org/wikipedia/commons/c/cf/Yellow_Boxfish_Jordan_2022.webm",
-      "durationMs": 20533,
-      "brightness": 0.9,
-      "speed": 1.0,
-      "credit": "JensLallensack, CC BY-SA 4.0"
-    },
-    {
-      "title": "Anthias and sea fan",
-      "video": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a3/Fish_in_California_Academy_of_Sciences_-_Steinhart_Aquarium_1_2024-01-16.webm/Fish_in_California_Academy_of_Sciences_-_Steinhart_Aquarium_1_2024-01-16.webm.2160p.vp9.webm",
-      "durationMs": 10177,
-      "brightness": 1,
-      "speed": 0.5,
-      "credit": "Fastily, CC BY-SA 4.0"
-    },
-    {
-      "title": "Coral garden",
-      "video": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/db/California_Academy_of_Sciences_-_Steinhart_Aquarium_7_2024-01-16.webm/California_Academy_of_Sciences_-_Steinhart_Aquarium_7_2024-01-16.webm.2160p.vp9.webm",
-      "durationMs": 18317,
-      "brightness": 0.9,
-      "speed": 0.5,
-      "credit": "Fastily, CC BY-SA 4.0"
-    },
-    {
-      "title": "Sea nettles",
-      "video": "https://upload.wikimedia.org/wikipedia/commons/transcoded/1/12/Jellyfish_at_Monterey_Bay_Aquarium_6_2024-01-11.webm/Jellyfish_at_Monterey_Bay_Aquarium_6_2024-01-11.webm.2160p.vp9.webm",
-      "durationMs": 14417,
-      "brightness": 0.8,
-      "speed": 0.5,
-      "credit": "Fastily, CC BY-SA 4.0"
-    },
-    {
-      "title": "Hogfish close up",
-      "video": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/4d/Fish_in_California_Academy_of_Sciences_-_Steinhart_Aquarium_2_2024-01-16.webm/Fish_in_California_Academy_of_Sciences_-_Steinhart_Aquarium_2_2024-01-16.webm.2160p.vp9.webm",
-      "durationMs": 13197,
-      "brightness": 1,
-      "speed": 0.5,
-      "credit": "Fastily, CC BY-SA 4.0"
-    },
-    {
-      "title": "Frogfish",
-      "video": "https://upload.wikimedia.org/wikipedia/commons/transcoded/3/32/California_Academy_of_Sciences_-_Steinhart_Aquarium_9_2024-01-16.webm/California_Academy_of_Sciences_-_Steinhart_Aquarium_9_2024-01-16.webm.2160p.vp9.webm",
-      "durationMs": 5656,
-      "brightness": 0.7,
-      "speed": 0.5,
-      "credit": "Fastily, CC BY-SA 4.0"
-    },
-    {
-      "title": "Moon jellies",
-      "video": "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f1/Jellyfish_at_Monterey_Bay_Aquarium_1_2024-01-11.webm/Jellyfish_at_Monterey_Bay_Aquarium_1_2024-01-11.webm.2160p.vp9.webm",
-      "durationMs": 11779,
-      "brightness": 0.7,
-      "speed": 0.5,
-      "credit": "Fastily, CC BY-SA 4.0"
-    },
-    {
-      "title": "Anemone shrimp",
-      "video": "https://upload.wikimedia.org/wikipedia/commons/transcoded/3/3d/California_Academy_of_Sciences_-_Steinhart_Aquarium_2_2024-01-16.webm/California_Academy_of_Sciences_-_Steinhart_Aquarium_2_2024-01-16.webm.2160p.vp9.webm",
-      "durationMs": 8384,
-      "brightness": 0.9,
-      "speed": 0.5,
-      "credit": "Fastily, CC BY-SA 4.0"
-    }
-  ],
+  "film": {
+    "video": "https://github.com/ParkPilot-AI/Calm/releases/download/film-v1/aquarium-4k.mp4",
+    "durationMs": 321360,
+    "fps": 25,
+    "brightness": 1.0,
+    "credit": "Film edited from Pexels videos by Magda Ehlers, Engin Akyurt, Adrien Jacta, Cesar Casanova, Jun Ho Lee and Ben Gibbs",
+    "chapters": [
+      {
+        "title": "Clownfish",
+        "startMs": 0
+      },
+      {
+        "title": "Anthias",
+        "startMs": 9440
+      },
+      {
+        "title": "Open reef",
+        "startMs": 47200
+      },
+      {
+        "title": "Yellow tang",
+        "startMs": 61320
+      },
+      {
+        "title": "Bannerfish",
+        "startMs": 108240
+      },
+      {
+        "title": "Soft corals",
+        "startMs": 152240
+      },
+      {
+        "title": "Purple queens",
+        "startMs": 165040
+      },
+      {
+        "title": "Under the ledge",
+        "startMs": 196560
+      },
+      {
+        "title": "Coral shelf",
+        "startMs": 213240
+      },
+      {
+        "title": "Pink coral",
+        "startMs": 244600
+      },
+      {
+        "title": "Coral garden",
+        "startMs": 258600
+      },
+      {
+        "title": "Reef at night",
+        "startMs": 289240
+      },
+      {
+        "title": "Batfish",
+        "startMs": 298920
+      }
+    ]
+  },
   "water": [
     {
       "audio": "https://upload.wikimedia.org/wikipedia/commons/2/24/Underwater_sound_of_a_river.mp3",

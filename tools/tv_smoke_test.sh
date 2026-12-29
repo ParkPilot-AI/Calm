@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 # Drives the app with remote-control keys on a TV emulator or a real Shield (adb connect first).
-# Proves the central promise: once the clips are saved, film and sound play on with no network.
+# Proves the central promise: once the film is saved, picture and sound play on with no network.
 set -euo pipefail
 apk=$1
 app=com.parkpilot.calm
-clips=8
 mkdir -p shots
 
 key() { echo "key $1"; adb shell input keyevent "$1"; sleep "${2:-1}"; }
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
-count() { adb logcat -d -s Aquarium:I Compilation:I AudioLayer:I | grep -c "$1" || true; }
+count() { adb logcat -d -s Aquarium:I FilmPlayer:I AudioLayer:I | grep -c "$1" || true; }
 wait_for() { # text, seconds, [times]
   for _ in $(seq "$2"); do
     if [ "$(count "$1")" -ge "${3:-1}" ]; then echo "ok: $1"; return; fi
@@ -17,7 +16,7 @@ wait_for() { # text, seconds, [times]
   done
   echo "::error::Timed out waiting for: $1"
   shot timeout
-  adb logcat -d | grep -E "Aquarium|Compilation|AudioLayer|LoopDownloader|ExoPlayer|FATAL" | tail -60
+  adb logcat -d | grep -E "Aquarium|FilmPlayer|AudioLayer|LoopDownloader|ExoPlayer|FATAL" | tail -60
   exit 1
 }
 launch() { adb shell am start -W -n "$app/.MainActivity" > /dev/null; }
@@ -38,16 +37,18 @@ wait_for "whales: playing" 90
 wait_for "Now showing" 120
 sleep 4
 shot 02-playing
-wait_for "$clips of $clips clips are on disk" 400
-adb logcat -d -s Compilation:I | grep "Now showing" | cut -d' ' -f1-2,8-
-wait_for "Now showing" 60 2
-
+wait_for "The film is on disk" 200
 adb logcat -c
-for i in 1 2 3 4 5 6 7; do
+for i in $(seq 13); do # all the way round, over the join between the last view and the first
   key DPAD_RIGHT 4
-  shot "03-view-$i"
+  shot "03-view-$(printf %02d "$i")"
 done
-wait_for "Now showing" 10 7
+wait_for "Now showing" 10 13
+if [ -n "${WATCH_LOOP:-}" ]; then # the film is over five minutes long
+  adb logcat -c
+  wait_for "Film restarted" 340
+  wait_for "Now showing: Anthias" 30
+fi
 
 adb logcat -c
 key DPAD_CENTER 1
@@ -88,10 +89,10 @@ done
 echo "ok: device is offline"
 adb logcat -c
 launch
-wait_for "$clips of $clips clips are on disk" 20
+wait_for "The film is on disk" 20
 wait_for "water: playing" 20
 wait_for "whales: playing" 20
-wait_for "Now showing" 120 3
+wait_for "Now showing" 60 2
 wait_for "water: playing" 60 2
 sleep 3
 shot 07-offline

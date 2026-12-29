@@ -63,8 +63,11 @@ class MediaStack(context: Context) {
 
 private const val FRAGMENT_BYTES = 2L * 1024 * 1024
 private const val MAX_CACHE_BYTES = 6L * 1024 * 1024 * 1024
-private const val MIN_CACHE_BYTES = 512L * 1024 * 1024
+private const val MIN_CACHE_BYTES = 1536L * 1024 * 1024
 
-/** Up to 6 GB, but never more than half of what is free: a stock Shield Pro has only 16 GB. */
+/**
+ * Half of what is free, up to 6 GB, because a stock Shield Pro has only 16 GB. The floor leaves room
+ * for the whole film: a smaller cache would evict its beginning while saving its end.
+ */
 internal fun cacheBudgetBytes(freeBytes: Long, alreadyUsedBytes: Long): Long =
     ((freeBytes + alreadyUsedBytes) / 2).coerceIn(MIN_CACHE_BYTES, MAX_CACHE_BYTES)

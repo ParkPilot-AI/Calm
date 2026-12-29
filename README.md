@@ -28,15 +28,17 @@ The release build is signed with a debug key, which is fine for your own Shield 
 
 ## How it works
 
-**Film.** Eight UHD clips play as one playlist in a single ExoPlayer, in a new order each time. The 60 fps ones run at
-half speed, which is calmer and still smooth. The last frame of
-each clip dissolves into the next, which looks like a crossfade but needs only one 4K decoder.
+**Film.** One 4K film of five minutes and 21 seconds, in thirteen views that dissolve into each other. The last dissolves
+into the first, so it repeats without a visible join. It is 10-bit HEVC at 25 fps, and the app switches the TV to 50 Hz so that motion is
+even. Once saved, it starts from a different view each time.
 
 **Sound.** Two independent layers with their own volume. Water crossfades into itself without end. Whale songs fade
 in and out with 25 seconds of rest between them. Neither is tied to the film, so the combination keeps changing.
 
-**Downloading.** The first clip starts as soon as the measured speed says it will not stutter, and the others join as
-they finish. Once all are saved (about 240 MB), the network is never needed again.
+**Downloading.** The film streams from this repository's [releases](https://github.com/ParkPilot-AI/Calm/releases) and is
+saved as it plays. It starts as soon as the measured speed says it will not stutter; until then the sound plays over a painted
+tank. Once saved, the network is never needed again. Keep about 3 GB free on the Shield, because the app uses at most half of
+the free space.
 
 **Overnight.** Playback errors are retried with back-off, and leaving the app releases every decoder. Controls vanish after
 10 seconds, the picture drifts within a hidden 1.2% margin, and brightness eases to 60% of your setting after 10
@@ -44,35 +46,47 @@ untouched minutes. A paused screen fades to black after 5 minutes. When the slee
 screen, so the system screensaver cannot light up the room. This lowers the OLED burn-in risk; nothing can remove
 it, so prefer a low brightness or **Screen off** for whole nights.
 
-## Your own clips and sounds
+## Changing the film
 
-Everything is listed in [`aquarium.json`](app/src/main/assets/aquarium.json); add as many as you like. Any HTTPS host works
-if it reports a file size and supports range requests. Use 3840x2160 HEVC, or 8-bit VP9, at about 15-25 Mbps;
-avoid AV1 and 10-bit VP9 on the Shield. Set `speed` to 0.5 for slow
-motion if the footage is 60 fps. Give a changed file a new URL, since the URL is the cache key.
+The edit list is [`film/film.json`](film/film.json). Change it, give it a new `tag`, and push to `main`: the **Film** workflow renders the 4K
+master and publishes it as a release. Then copy the new link, length and chapters (printed in the workflow log) into
+[`aquarium.json`](app/src/main/assets/aquarium.json), which also lists the sounds. To render on your own machine:
 
 ```sh
-python3 tools/check_media.py             # checks every link, format and duration, and measures loudness
+film/fetch.sh sources
+film/render.py sources aquarium-4k.mp4        # add --draft for a quick 540p preview
+```
+
+Clips must be at least 3840x2160 and eight seconds long. Every source frame is kept and played at 25 fps, so 30 fps clips
+run slightly slow and 60 fps clips in slow motion.
+
+```sh
+python3 tools/check_media.py             # checks the links, format and length, and measures loudness
 tools/tv_smoke_test.sh app-release.apk   # drives the app by remote, then again with no network
 ```
 
-The clips stream from Wikimedia Commons. Host your own copies before giving the app to other people: Commons is not a
-video CDN.
-
 ## Credits
 
-All from Wikimedia Commons, unmodified files; the app slows and dissolves the clips and mixes the sounds as it plays.
+The film is edited from these videos under the [Pexels License](https://www.pexels.com/license/), which allows them to be used in a
+new work but not passed on as single clips.
 
-| Clip | By |
+| View | By |
 |---|---|
-| [Yellow boxfish, Red Sea](https://commons.wikimedia.org/wiki/File:Yellow_Boxfish_Jordan_2022.webm) | JensLallensack, CC BY-SA 4.0 |
-| [Anthias and sea fan](https://commons.wikimedia.org/wiki/File:Fish_in_California_Academy_of_Sciences_-_Steinhart_Aquarium_1_2024-01-16.webm) | Fastily, CC BY-SA 4.0 |
-| [Coral garden](https://commons.wikimedia.org/wiki/File:California_Academy_of_Sciences_-_Steinhart_Aquarium_7_2024-01-16.webm) | Fastily, CC BY-SA 4.0 |
-| [Hogfish close up](https://commons.wikimedia.org/wiki/File:Fish_in_California_Academy_of_Sciences_-_Steinhart_Aquarium_2_2024-01-16.webm) | Fastily, CC BY-SA 4.0 |
-| [Anemone shrimp](https://commons.wikimedia.org/wiki/File:California_Academy_of_Sciences_-_Steinhart_Aquarium_2_2024-01-16.webm) | Fastily, CC BY-SA 4.0 |
-| [Frogfish](https://commons.wikimedia.org/wiki/File:California_Academy_of_Sciences_-_Steinhart_Aquarium_9_2024-01-16.webm) | Fastily, CC BY-SA 4.0 |
-| [Sea nettles](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Monterey_Bay_Aquarium_6_2024-01-11.webm) | Fastily, CC BY-SA 4.0 |
-| [Moon jellies](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Monterey_Bay_Aquarium_1_2024-01-11.webm) | Fastily, CC BY-SA 4.0 |
+| [Clownfish](https://www.pexels.com/video/30868944/) | Cesar Casanova |
+| [Anthias](https://www.pexels.com/video/36350215/) | Magda Ehlers |
+| [Open reef](https://www.pexels.com/video/5358755/) | Adrien JACTA |
+| [Yellow tang](https://www.pexels.com/video/3610326/) | Magda Ehlers |
+| [Bannerfish](https://www.pexels.com/video/20615960/) | Engin Akyurt |
+| [Soft corals](https://www.pexels.com/video/13195059/) | Magda Ehlers |
+| [Purple queens](https://www.pexels.com/video/13195055/) | Magda Ehlers |
+| [Under the ledge](https://www.pexels.com/video/37630204/) | Jun Ho Lee |
+| [Coral shelf](https://www.pexels.com/video/15639225/) | Magda Ehlers |
+| [Pink coral](https://www.pexels.com/video/34917976/) | Magda Ehlers |
+| [Coral garden](https://www.pexels.com/video/10106606/) | Magda Ehlers |
+| [Reef at night](https://www.pexels.com/video/2863422/) | Ben Gibbs |
+| [Batfish](https://www.pexels.com/video/36350936/) | Engin Akyurt |
+
+The sounds are from Wikimedia Commons.
 
 | Sound | By |
 |---|---|

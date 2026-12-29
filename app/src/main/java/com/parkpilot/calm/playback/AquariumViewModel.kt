@@ -10,7 +10,7 @@ import android.view.SurfaceView
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.parkpilot.calm.CalmApp
-import com.parkpilot.calm.data.Clip
+import com.parkpilot.calm.data.Chapter
 import com.parkpilot.calm.data.Track
 import com.parkpilot.calm.media.DownloadState
 import com.parkpilot.calm.media.canStartEarly
@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 sealed interface Phase {
-    /** Sound may already be playing; the first clip is still downloading. */
+    /** Sound may already be playing; the film is still downloading. */
     data class Preparing(val percent: Int, val offline: Boolean) : Phase
     data object Playing : Phase
     data class Failed(val reason: String) : Phase
@@ -40,9 +40,8 @@ sealed interface Phase {
 
 data class AquariumState(
     val phase: Phase = Phase.Preparing(0, offline = false),
-    val clip: Clip? = null,
-    val clipsReady: Int = 0,
-    val clipCount: Int = 0,
+    val chapter: Chapter? = null,
+    val savedPercent: Int = 0,
     val paused: Boolean = false,
     val brightness: Float = 0.5f,
     val whales: Float = 0.5f,
@@ -65,10 +64,10 @@ class AquariumViewModel(app: Application) : AndroidViewModel(app) {
     private val calm = app as CalmApp
     private val settings = calm.settings
     private val aquarium = calm.aquarium
+    val film get() = aquarium.film
 
     private val _state = MutableStateFlow(
         AquariumState(
-            clipCount = aquarium.clips.size,
             brightness = settings.brightness,
             whales = settings.whales,
             water = settings.water,
@@ -77,8 +76,8 @@ class AquariumViewModel(app: Application) : AndroidViewModel(app) {
     )
     val state: StateFlow<AquariumState> = _state.asStateFlow()
 
-    private val film = MutableStateFlow<Compilation?>(null)
-    val seam = film.flatMapLatest { it?.seam ?: flowOf(null) }
+    private val player = MutableStateFlow<FilmPlayer?>(null)
+    val seam = player.flatMapLatest { it?.seam ?: flowOf(null) }
 
     private var whales: AudioLayer? = null
     private var water: AudioLayer? = null
@@ -134,43 +133,36 @@ class AquariumViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun startPicture() {
         releasePicture()
-        _state.update { it.copy(phase = Phase.Preparing(0, offline = false), clip = null, clipsReady = 0, clipCount = aquarium.clips.size) }
+        _state.update { it.copy(phase = Phase.Preparing(0, offline = false), chapter = null, savedPercent = 0) }
         pictureJob = viewModelScope.launch {
-            // Clips already on disk play at once, in a new order each time; the rest join as they arrive.
-            val (saved, missing) = withContext(Dispatchers.IO) {
+            val saved = withContext(Dispatchers.IO) {
                 calm.media.keepOnly(aquarium.urls)
-                aquarium.clips.partition { calm.media.isFullyCached(it.videoUrl) }
+                calm.media.isFullyCached(film.videoUrl)
             }
-            for (clip in saved.shuffled() + missing) fetch(clip)
+            // Begin somewhere new each night once the whole film is on disk.
+            if (saved) play(film.chapters.indices.random())
 
-            val ready = _state.value.clipsReady
-            if (ready == 0) _state.update { it.copy(phase = Phase.Failed("No clip could be downloaded")) }
-            else Log.i(TAG, "$ready of ${aquarium.clips.size} clips are on disk; no network needed from here")
-        }
-    }
-
-    private suspend fun fetch(clip: Clip) {
-        var added = false
-        calm.downloader.download(clip.videoUrl).collect { progress ->
-            when (progress) {
-                is DownloadState.Progress -> {
-                    // Only the first clip may start before it is complete. Later ones can wait.
-                    if (!added && film.value == null &&
-                        canStartEarly(progress.bytes, progress.total, progress.bytesPerSecond, clip.durationMs)
-                    ) {
-                        added = true
-                        add(clip)
+            calm.downloader.download(film.videoUrl).collect { progress ->
+                when (progress) {
+                    is DownloadState.Progress -> {
+                        val percent = (progress.bytes * 100 / progress.total).toInt()
+                        if (player.value == null &&
+                            canStartEarly(progress.bytes, progress.total, progress.bytesPerSecond, film.durationMs)
+                        ) {
+                            play(firstChapter = 0)
+                        }
+                        _state.update { it.copy(savedPercent = percent.coerceAtMost(99)) }
+                        setPreparing(percent, offline = false)
                     }
-                    setPreparing((progress.bytes * 100 / progress.total).toInt(), offline = false)
-                }
-                DownloadState.Retrying -> setPreparing(percent = null, offline = true)
-                DownloadState.Complete -> {
-                    if (!added) add(clip)
-                    _state.update { it.copy(clipsReady = it.clipsReady + 1) }
-                }
-                is DownloadState.Failed -> {
-                    Log.w(TAG, "Skipping ${clip.title}: ${progress.reason}")
-                    _state.update { it.copy(clipCount = it.clipCount - 1) }
+                    DownloadState.Retrying -> setPreparing(percent = null, offline = true)
+                    DownloadState.Complete -> {
+                        if (player.value == null) play(firstChapter = 0)
+                        _state.update { it.copy(savedPercent = 100) }
+                        Log.i(TAG, "The film is on disk; no network needed from here")
+                    }
+                    is DownloadState.Failed -> if (player.value == null) {
+                        _state.update { it.copy(phase = Phase.Failed(progress.reason)) }
+                    }
                 }
             }
         }
@@ -181,41 +173,44 @@ class AquariumViewModel(app: Application) : AndroidViewModel(app) {
         s.copy(phase = Phase.Preparing(percent ?: phase.percent, offline))
     }
 
-    private fun add(clip: Clip) {
-        val compilation = film.value ?: Compilation(
+    private fun play(firstChapter: Int) {
+        val filmPlayer = FilmPlayer(
             context = getApplication(),
             media = calm.media,
             scope = viewModelScope,
+            film = film,
             onFirstFrame = { _state.update { it.copy(phase = Phase.Playing) } },
-            onClip = { shown -> _state.update { it.copy(clip = shown) } },
+            onChapter = { chapter -> _state.update { it.copy(chapter = chapter) } },
             onGaveUp = { reason -> _state.update { it.copy(phase = Phase.Failed(reason)) } },
-        ).also {
-            surface?.let(it::attach)
-            film.value = it
-        }
-        compilation.add(clip)
-        compilation.setPaused(_state.value.paused)
+        )
+        surface?.let(filmPlayer::attach)
+        player.value = filmPlayer
+        filmPlayer.play(firstChapter)
+        filmPlayer.setPaused(_state.value.paused)
     }
 
     private fun releasePicture() {
         pictureJob?.cancel()
-        film.value?.release()
-        film.value = null
+        player.value?.release()
+        player.value = null
     }
 
     fun attachSurface(view: SurfaceView) {
         surface = view
-        film.value?.attach(view)
+        player.value?.attach(view)
     }
 
     fun detachSurface(view: SurfaceView) {
-        film.value?.detach(view)
+        player.value?.detach(view)
         if (surface === view) surface = null
     }
 
-    fun seamFinished() = film.value?.seamFinished()
+    fun seamFinished() = player.value?.seamFinished()
 
-    fun skip(offset: Int) = film.value?.skip(offset)
+    /** Only once the film is saved, because jumping past the download would leave a frozen picture. */
+    fun skip(offset: Int) {
+        if (_state.value.savedPercent == 100) player.value?.skip(offset)
+    }
 
     // endregion
 
@@ -266,7 +261,7 @@ class AquariumViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun applyPaused(paused: Boolean) {
         _state.update { it.copy(paused = paused) }
-        film.value?.setPaused(paused)
+        player.value?.setPaused(paused)
         whales?.setPaused(paused)
         water?.setPaused(paused)
     }

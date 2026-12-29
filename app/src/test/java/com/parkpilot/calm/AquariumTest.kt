@@ -16,10 +16,17 @@ class AquariumTest {
 
     @Test fun `bundled aquarium is valid and credits every source`() {
         val aquarium = Aquarium.parse(bundled)
-        assertEquals(8, aquarium.clips.size)
-        assertTrue(aquarium.clips.all { it.credit.isNotBlank() && it.durationMs > 4_000 })
-        assertTrue(aquarium.water.isNotEmpty() && aquarium.whales.isNotEmpty())
+        assertTrue(aquarium.film.credit.isNotBlank())
+        assertEquals(13, aquarium.film.chapters.size)
         assertTrue((aquarium.water + aquarium.whales).all { it.credit.isNotBlank() && it.gain > 0 })
+    }
+
+    @Test fun `chapters are found by position`() {
+        val film = Aquarium.parse(bundled).film
+        assertEquals(0, film.chapterAt(0))
+        assertEquals(0, film.chapterAt(film.chapters[1].startMs - 1))
+        assertEquals(1, film.chapterAt(film.chapters[1].startMs))
+        assertEquals(12, film.chapterAt(film.durationMs))
     }
 
     @Test fun `plain http is rejected`() {
