@@ -291,8 +291,12 @@ private fun Controls(aquarium: AquariumViewModel, state: AquariumState, onScreen
                 Pill(if (state.paused) "Play" else "Pause", Modifier.focusRequester(firstButton), aquarium::togglePause)
                 Pill("Timer: ${timerLabel(state.timerMinutes)}", onClick = aquarium::cycleTimer)
                 Pill("Brightness: ${state.brightness.percent()}", onClick = aquarium::cycleBrightness)
-                Pill("Whales: ${state.whales.percent()}", onClick = aquarium::cycleWhales)
-                Pill("Water: ${state.water.percent()}", onClick = aquarium::cycleWater)
+                if (state.hasOwnMusic) {
+                    Pill("Music: ${state.music.percent()}", onClick = aquarium::cycleMusic)
+                } else {
+                    Pill("Whales: ${state.whales.percent()}", onClick = aquarium::cycleWhales)
+                    Pill("Water: ${state.water.percent()}", onClick = aquarium::cycleWater)
+                }
                 Pill("Screen off", onClick = onScreenOff)
             }
             Spacer(Modifier.height(14.dp))

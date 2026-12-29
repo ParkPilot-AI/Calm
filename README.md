@@ -16,11 +16,23 @@ adb install -r app-release.apk
 
 The release build is signed with a debug key, which is fine for your own Shield but not for a store.
 
+## Your own music
+
+Copy music onto the Shield and it plays instead of the whales and water, on a loop, with a crossfade at the join.
+Open the app once first, so that the folder exists. Then:
+
+```sh
+adb push "my music.mp3" /sdcard/Android/data/com.parkpilot.calm/files/music/
+```
+
+Close and reopen the app. Several files play in name order; delete them to get the whales back. Updating the app keeps
+them, uninstalling removes them. Do not commit music to this repository: it is public, and so is everything in it.
+
 ## Remote
 
 | Key | What it does |
 |---|---|
-| OK | Show the controls: pause, sleep timer, brightness, whales, water, screen off |
+| OK | Show the controls: pause, sleep timer, brightness, sound levels, screen off |
 | Left / Right | Previous / next view |
 | Up / Down | Brighter / dimmer |
 | Back | Hide the controls, or leave the app |

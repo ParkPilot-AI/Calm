@@ -1,11 +1,13 @@
 package com.parkpilot.calm
 
 import com.parkpilot.calm.data.Aquarium
+import com.parkpilot.calm.data.OwnMusic
 import com.parkpilot.calm.playback.AquariumViewModel
 import com.parkpilot.calm.playback.neighbour
 import com.parkpilot.calm.playback.next
 import com.parkpilot.calm.ui.timerLabel
 import java.io.File
+import kotlin.io.path.createTempDirectory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -33,6 +35,14 @@ class AquariumTest {
         assertThrows(IllegalArgumentException::class.java) {
             Aquarium.parse(bundled.replaceFirst("\"video\": \"https://", "\"video\": \"http://"))
         }
+    }
+
+    @Test fun `only real audio files count as music, in name order`() {
+        val folder = createTempDirectory().toFile()
+        listOf("b.mp3", "A.FLAC", "notes.txt", ".hidden.mp3").forEach { File(folder, it).writeText("x") }
+        File(folder, "empty.mp3").createNewFile()
+        assertEquals(listOf("A.FLAC", "b.mp3"), OwnMusic.playable(folder.listFiles()!!.toList()).map { it.name })
+        folder.deleteRecursively()
     }
 
     @Test fun `buttons wrap round and the d-pad stops at the ends`() {

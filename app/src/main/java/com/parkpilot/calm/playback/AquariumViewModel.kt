@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.parkpilot.calm.CalmApp
 import com.parkpilot.calm.data.Chapter
+import com.parkpilot.calm.data.OwnMusic
 import com.parkpilot.calm.data.Track
 import com.parkpilot.calm.media.DownloadState
 import com.parkpilot.calm.media.canStartEarly
@@ -46,6 +47,9 @@ data class AquariumState(
     val brightness: Float = 0.5f,
     val whales: Float = 0.5f,
     val water: Float = 0.75f,
+    val music: Float = 0.5f,
+    /** The owner has put music on the device, so it plays instead of the whales and water. */
+    val hasOwnMusic: Boolean = false,
     val timerMinutes: Int = 0,
     val timerLeftMs: Long? = null,
     /** Black picture with the sound still going. */
@@ -71,6 +75,7 @@ class AquariumViewModel(app: Application) : AndroidViewModel(app) {
             brightness = settings.brightness,
             whales = settings.whales,
             water = settings.water,
+            music = settings.music,
             timerMinutes = settings.timerMinutes,
         ),
     )
@@ -81,6 +86,7 @@ class AquariumViewModel(app: Application) : AndroidViewModel(app) {
 
     private var whales: AudioLayer? = null
     private var water: AudioLayer? = null
+    private var music: AudioLayer? = null
     private var surface: SurfaceView? = null
     private var pictureJob: Job? = null
     private var soundJob: Job? = null
@@ -124,6 +130,8 @@ class AquariumViewModel(app: Application) : AndroidViewModel(app) {
         whales = null
         water?.release()
         water = null
+        music?.release()
+        music = null
         abandonFocus()
     }
 
@@ -217,6 +225,15 @@ class AquariumViewModel(app: Application) : AndroidViewModel(app) {
     // region Sound
 
     private fun startSound() {
+        val own = OwnMusic.tracks(getApplication())
+        _state.update { it.copy(hasOwnMusic = own.isNotEmpty()) }
+        if (own.isNotEmpty()) {
+            val layer = AudioLayer("music", getApplication(), calm.media, viewModelScope)
+            music = layer
+            applyLevels()
+            own.forEach(layer::add)
+            return
+        }
         val whaleLayer = AudioLayer("whales", getApplication(), calm.media, viewModelScope, restMs = WHALE_REST_MS)
         val waterLayer = AudioLayer("water", getApplication(), calm.media, viewModelScope)
         whales = whaleLayer
@@ -240,6 +257,7 @@ class AquariumViewModel(app: Application) : AndroidViewModel(app) {
     private fun applyLevels(fade: Float = _state.value.timerLeftMs?.let { sleepFade(it) } ?: 1f) {
         whales?.level = _state.value.whales * fade
         water?.level = _state.value.water * fade
+        music?.level = _state.value.music * fade
     }
 
     // endregion
@@ -264,6 +282,7 @@ class AquariumViewModel(app: Application) : AndroidViewModel(app) {
         player.value?.setPaused(paused)
         whales?.setPaused(paused)
         water?.setPaused(paused)
+        music?.setPaused(paused)
     }
 
     fun nudgeBrightness(offset: Int) = setBrightness(BRIGHTNESS_LEVELS.neighbour(_state.value.brightness, offset))
@@ -286,6 +305,13 @@ class AquariumViewModel(app: Application) : AndroidViewModel(app) {
         val value = VOLUME_LEVELS.next(_state.value.water)
         settings.water = value
         _state.update { it.copy(water = value) }
+        applyLevels()
+    }
+
+    fun cycleMusic() {
+        val value = VOLUME_LEVELS.next(_state.value.music)
+        settings.music = value
+        _state.update { it.copy(music = value) }
         applyLevels()
     }
 

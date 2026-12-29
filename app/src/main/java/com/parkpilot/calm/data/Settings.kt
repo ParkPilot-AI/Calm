@@ -19,6 +19,10 @@ class Settings(context: Context) {
         get() = prefs.getFloat("water", 0.75f)
         set(value) = prefs.edit { putFloat("water", value) }
 
+    var music: Float
+        get() = prefs.getFloat("music", 0.5f)
+        set(value) = prefs.edit { putFloat("music", value) }
+
     var timerMinutes: Int
         get() = prefs.getInt("timerMinutes", 0)
         set(value) = prefs.edit { putInt("timerMinutes", value) }

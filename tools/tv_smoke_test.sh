@@ -97,6 +97,24 @@ wait_for "water: playing" 60 2
 sleep 3
 shot 07-offline
 
+echo "The owner's own music (a generated tone here) replaces the whales and water"
+adb shell am force-stop "$app"
+python3 - <<'P'
+import math, struct, wave
+with wave.open("tone.wav", "wb") as w:
+    w.setparams((1, 2, 16000, 0, "NONE", ""))
+    w.writeframes(b"".join(struct.pack("<h", int(3000 * math.sin(i * 0.1))) for i in range(16000 * 30)))
+P
+adb push tone.wav "/sdcard/Android/data/$app/files/music/tone.wav"
+rm tone.wav
+adb logcat -c
+launch
+wait_for "music: playing" 20
+wait_for "music: playing" 60 2 # it has crossfaded into itself
+if [ "$(count "whales: playing")" != 0 ]; then echo "::error::The whales are still playing"; exit 1; fi
+key DPAD_CENTER 1
+shot 08-music
+
 if adb logcat -d | grep -A15 "FATAL EXCEPTION" | grep -q "$app"; then
   echo "::error::The app crashed"
   adb logcat -d | grep -A40 "FATAL EXCEPTION"

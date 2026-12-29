@@ -8,3 +8,8 @@ local.properties
 captures/
 *.jks
 *.keystore
+
+# Music belongs on the device, not in a public repository
+*.mp3
+*.m4a
+*.flac

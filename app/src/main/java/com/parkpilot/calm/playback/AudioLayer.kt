@@ -9,6 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -44,7 +45,7 @@ class AudioLayer(
         private var recovery: Job? = null
 
         val player: ExoPlayer = ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(media.cached))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, media.cached)))
             .setLoadControl(DefaultLoadControl.Builder().setTargetBufferBytes(2 * 1024 * 1024).build())
             // Focus is handled once for the whole app; several players would steal it from each other.
             .setAudioAttributes(
