@@ -29,6 +29,7 @@ jobs:
       - name: 540p build for the emulator
         run: |
           # The emulator has no 4K decoder. This is the same film, frame for frame, at 540p.
+          sed -i 's/listOf(0, 15, 30/listOf(0, 1, 30/' app/src/main/java/com/parkpilot/calm/playback/AquariumViewModel.kt
           sed -i 's/aquarium-4k.mp4/aquarium-540p.mp4/' app/src/main/assets/aquarium.json
           ./gradlew assembleRelease
       - uses: actions/upload-artifact@v4
@@ -65,9 +66,21 @@ jobs:
           profile: tv_1080p
           disk-size: 4G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash tools/tv_smoke_test.sh apks/app-release.apk
+          script: WAIT_FOR_TIMER=1 bash tools/tv_smoke_test.sh apks/app-release.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tv-screenshots
           path: shots
+      - name: Print screenshots
+        if: always()
+        run: |
+          pip install --break-system-packages -q pillow
+          python3 - <<'P'
+          import base64,glob,io
+          from PIL import Image
+          for f in sorted(glob.glob('shots/*.png')):
+              b=io.BytesIO(); Image.open(f).convert('RGB').resize((640,360)).save(b,'JPEG',quality=70)
+              d=base64.b64encode(b.getvalue()).decode()
+              for i in range(0,len(d),4000): print('SHOT',f[6:-4],d[i:i+4000])
+          P
