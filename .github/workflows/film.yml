@@ -1,0 +1,57 @@
+name: Film
+
+# Renders the film whenever its edit changes. On main the result is published as a release, which is
+# where the app streams it from; other branches only get a draft to check.
+on:
+  push:
+    paths:
+      - film/**
+      - .github/workflows/film.yml
+
+permissions:
+  contents: write # to create the release
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refuse to overwrite a published film
+        if: github.ref == 'refs/heads/main'
+        run: |
+          tag=$(jq -r .tag film/film.json)
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "::error::$tag is already published. Change \"tag\" in film/film.json for a new edit."
+            exit 1
+          fi
+      - uses: actions/cache@v4
+        with:
+          path: sources
+          key: film-${{ hashFiles('film/film.json') }}
+          restore-keys: film-
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: film/fetch.sh sources
+      - name: Draft (540p, also used by the emulator test)
+        run: |
+          mkdir -p out
+          python3 film/render.py sources out/aquarium-540p.mp4 --draft
+          cat out/aquarium-540p.json
+      - name: 4K film
+        if: github.ref == 'refs/heads/main'
+        run: |
+          python3 film/render.py sources out/aquarium-4k.mp4
+          cat out/aquarium-4k.json
+          ffprobe -v error -show_streams -show_format out/aquarium-4k.mp4 | grep -E '^(codec_name|profile|width|height|pix_fmt|level|color_|nb_frames|r_frame_rate|duration|size|bit_rate)='
+      - name: Publish
+        if: github.ref == 'refs/heads/main'
+        run: |
+          {
+            echo "One seamless 4K film for Calm Aquarium, edited from these Pexels videos under the [Pexels License](https://www.pexels.com/license/):"
+            echo
+            jq -r '.clips[] | "- [\(.title)](https://www.pexels.com/video/\(.id)/) by \(.by)"' film/film.json
+          } > notes.md
+          gh release create "$TAG" out/aquarium-4k.mp4 out/aquarium-540p.mp4 --title "Aquarium film ($TAG)" --notes-file notes.md --target "$GITHUB_SHA"
